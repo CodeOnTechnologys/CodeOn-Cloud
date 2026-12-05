@@ -1,0 +1,37 @@
+# CodeOn Cloud privileged deployment helper (root).
+#
+# The ONLY root component on a managed server. It accepts a fixed set of
+# typed operations from the unprivileged agent over /run/codeon-helper.sock
+# (see worker-agent/codeon_agent/privileged/ops.py) and never runs a shell as
+# root: project build/start commands run as the per-app user in sandboxed
+# transient units (systemd-run). It needs root to create app users, write
+# units under /etc/systemd/system, reload Nginx, and drive Docker/Podman.
+[Unit]
+Description=CodeOn Cloud deployment helper
+Requires=codeon-helper.socket
+After=codeon-helper.socket network-online.target
+
+[Service]
+Type=simple
+ExecStart=/opt/codeon-agent/venv/bin/codeon-agent --config /etc/codeon-agent/config.toml helper --agent-user codeon-agent
+Restart=on-failure
+RestartSec=3
+Environment=PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+UMask=0022
+# Filesystem: /usr and /boot read-only. /etc must stay writable because
+# useradd/usermod replace /etc/passwd, /etc/subuid etc. via temp files in /etc.
+ProtectSystem=true
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+LockPersonality=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+# No NoNewPrivileges/namespace restrictions: the helper legitimately invokes
+# runuser, useradd and container engines. Its attack surface is the typed
+# operation set, reachable only by the agent's uid.
+
+[Install]
+WantedBy=multi-user.target

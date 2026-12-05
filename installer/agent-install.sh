@@ -24,6 +24,7 @@ readonly CONFIG_DIR="/etc/codeon-agent"
 readonly CONFIG_FILE="${CONFIG_DIR}/config.toml"
 readonly STATE_DIR="/var/lib/codeon-agent"
 readonly UNIT_PATH="/etc/systemd/system/codeon-agent.service"
+readonly APPS_ROOT="/opt/codeon"
 readonly MIN_PY_MINOR=12
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly SCRIPT_DIR
@@ -39,6 +40,7 @@ ENABLE_DOCKER_GROUP="false"
 RECONFIGURE="false"
 REENROLL="false"
 ASSUME_YES="false"
+ENABLE_DEPLOYMENTS="true"
 WORK_DIR=""
 
 # ----------------------------------------------------------------- helpers
@@ -75,6 +77,7 @@ Options:
   --enable-docker-group     Add the agent user to the 'docker' group (root-equivalent!)
   --reconfigure             Rewrite the existing config.toml (asks for confirmation)
   --reenroll                Replace the existing agent identity (asks for confirmation)
+  --no-deployments          Monitoring only: do not install the root deployment helper
   --yes                     Answer yes to confirmations
   -h, --help                Show this help
 EOF
@@ -94,6 +97,7 @@ while [[ $# -gt 0 ]]; do
     --reconfigure) RECONFIGURE="true"; shift ;;
     --reenroll) REENROLL="true"; shift ;;
     --yes|-y) ASSUME_YES="true"; shift ;;
+    --no-deployments) ENABLE_DEPLOYMENTS="false"; shift ;;
     --token) die "--token is not supported: tokens must not appear in process arguments. Use the prompt or --token-file." ;;
     -h|--help) usage; exit 0 ;;
     *) usage; die "Unknown option: $1" ;;
@@ -277,14 +281,45 @@ else
   info "Agent already enrolled; keeping its identity (use --reenroll to replace it)"
 fi
 
-# ------------------------------------------------------------- 9. service
+# --------------------------------------------- 9. deployment helper (root)
+UNIT_DIR="$(dirname "$UNIT_TEMPLATE")"
+if [[ "$ENABLE_DEPLOYMENTS" == "true" ]]; then
+  info "Installing the deployment helper (socket-activated, root)"
+  install -d -o root -g root -m 0755 "$APPS_ROOT" "${APPS_ROOT}/apps"
+  install -d -o root -g root -m 0711 "${APPS_ROOT}/tmp"
+  for unit in codeon-helper.socket codeon-helper.service; do
+    [[ -f "${UNIT_DIR}/${unit}" ]] || die "missing ${UNIT_DIR}/${unit}"
+    install -o root -g root -m 0644 "${UNIT_DIR}/${unit}" "/etc/systemd/system/${unit}"
+  done
+  if command -v nginx >/dev/null 2>&1; then
+    NGINX_INCLUDE="${UNIT_DIR}/../nginx/codeon-upstreams.conf"
+    install -d -o root -g root -m 0755 /etc/nginx/codeon /etc/nginx/codeon/upstreams
+    if [[ ! -f /etc/nginx/conf.d/codeon-upstreams.conf ]]; then
+      install -o root -g root -m 0644 "$NGINX_INCLUDE" /etc/nginx/conf.d/codeon-upstreams.conf
+      if nginx -t >/dev/null 2>&1; then
+        systemctl reload nginx || warn "nginx reload failed; check 'nginx -t'"
+      else
+        rm -f /etc/nginx/conf.d/codeon-upstreams.conf
+        warn "nginx rejected the CodeOn include; removed it again. Native routing stays deferred."
+      fi
+    fi
+  else
+    warn "Nginx is not installed: apps will deploy and pass health checks, but public routing is deferred."
+  fi
+  command -v systemd-run >/dev/null || warn "systemd-run not found: native deployments will be refused."
+fi
+
+# ------------------------------------------------------------- 10. service
 info "Installing systemd unit"
 install -o root -g root -m 0644 "$UNIT_TEMPLATE" "$UNIT_PATH"
 systemctl daemon-reload
+if [[ "$ENABLE_DEPLOYMENTS" == "true" ]]; then
+  systemctl enable --now codeon-helper.socket >/dev/null
+fi
 systemctl enable codeon-agent.service >/dev/null
 systemctl restart codeon-agent.service
 
-# -------------------------------------------------------------- 10. verify
+# -------------------------------------------------------------- 11. verify
 info "Waiting for the service to become active"
 for _ in $(seq 1 30); do
   systemctl is-active --quiet codeon-agent.service && break
@@ -314,5 +349,6 @@ ${c_grn}CodeOn Worker Agent installed and verified.${c_rst}
   Heartbeat      : ${VERIFY_OUTPUT}
   Identity       : $(printf '%s' "$STATUS_JSON" | tr -d '\n' | sed 's/  */ /g')
   Service        : systemctl status codeon-agent
+  Deployments    : $([[ "$ENABLE_DEPLOYMENTS" == "true" ]] && echo "enabled (codeon-helper.socket)" || echo "disabled (--no-deployments)")
   Logs           : journalctl -u codeon-agent -f
 EOF

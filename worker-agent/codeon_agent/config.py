@@ -65,6 +65,8 @@ class AgentConfig(BaseModel):
     max_buffered_samples: int = Field(120, ge=1, le=1000)
     ca_bundle: Path | None = None
     allow_insecure_http: bool = False
+    helper_socket: str = "/run/codeon-helper.sock"
+    max_concurrent_deployments: int = Field(2, ge=1, le=8)
 
     @field_validator("control_plane_url")
     @classmethod

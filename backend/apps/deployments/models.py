@@ -49,6 +49,16 @@ class Deployment(UUIDModel):
     cancel_requested_at = models.DateTimeField(null=True, blank=True)
     error_message = models.TextField(blank=True, max_length=4000)
 
+    # Progress as reported by the agent (never synthesized by the Control Plane).
+    progress_message = models.CharField(max_length=300, blank=True)
+    failed_stage = models.CharField(max_length=20, blank=True)
+    previous_release = models.ForeignKey(
+        "deployments.Release", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    health_check_result = models.JSONField(default=dict, blank=True)
+    log_bytes = models.PositiveIntegerField(default=0)
+    log_truncated = models.BooleanField(default=False)
+
     class Meta:
         ordering = ["-created_at"]
         constraints = [
@@ -217,3 +227,42 @@ class DeploymentLog(models.Model):
 
     def __str__(self) -> str:
         return f"[{self.level}] {self.message[:60]}"
+
+
+class Release(UUIDModel):
+    """An immutable build of a project on a server (a release directory or an
+    image tag). Successful releases stay available for rollback until cleanup
+    removes them according to the project's retention."""
+
+    class Status(models.TextChoices):
+        BUILDING = "building", "Building"
+        ACTIVE = "active", "Active (serving traffic)"
+        AVAILABLE = "available", "Available for rollback"
+        FAILED = "failed", "Failed"
+        REMOVED = "removed", "Removed from server"
+
+    project = models.ForeignKey("projects.Project", on_delete=models.CASCADE, related_name="releases")
+    server = models.ForeignKey("servers.Server", on_delete=models.PROTECT, related_name="releases")
+    deployment = models.OneToOneField(Deployment, on_delete=models.CASCADE, related_name="release")
+    release_id = models.CharField(max_length=40)  # e.g. 20261206T120000-3fa2c1 (dir name / image tag)
+    method = models.CharField(max_length=10)
+    commit_sha = models.CharField(max_length=40, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.BUILDING, db_index=True)
+    artifact = models.JSONField(default=dict, blank=True)  # {"path": ..., "image": ..., "slot": ..., "port": ...}
+    activated_at = models.DateTimeField(null=True, blank=True)
+    removed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["project", "release_id"], name="release_unique_id_per_project"),
+            models.UniqueConstraint(fields=["project"], condition=Q(status="active"), name="release_one_active_per_project"),
+        ]
+        indexes = [models.Index(fields=["project", "status", "-created_at"])]
+
+    def __str__(self) -> str:
+        return f"{self.project} @ {self.release_id}"
+
+    @property
+    def can_rollback_to(self) -> bool:
+        return self.status == self.Status.AVAILABLE

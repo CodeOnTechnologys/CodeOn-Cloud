@@ -2,12 +2,16 @@
 
 Self-hosted, multi-VPS deployment and management platform. You manage your servers from one dashboard and deploy Git repositories to them, either natively (systemd + Nginx) or with Docker or Podman.
 
-> **Status:** Phase 2 (VPS management and Worker Agent) is complete. See [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
+> **Status:** Phase 3 (deployment engine) is implemented and tested on Windows; **Linux verification is pending**. See [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 
 ## Features available now
 - Administrator login with throttling, session management and an audit log.
 - Dashboard with real, heartbeat-verified server status and fleet metrics.
 - **VPS management:** add, edit and remove servers, one-time enrollment tokens, agent revocation, maintenance mode, per-server metrics charts, agent logs, diagnostic jobs. See [docs/VPS_MANAGEMENT.md](docs/VPS_MANAGEMENT.md).
+- **Deployments** ([docs/DEPLOYMENT_ENGINE.md](docs/DEPLOYMENT_ENGINE.md)):
+  - Methods: native (systemd + Nginx), Docker (Dockerfile and Compose), or rootless Podman, chosen per project.
+  - Releases: blue/green with health-gated traffic switching, automatic recovery, one-click rollback, release retention.
+  - Live and downloadable logs; encrypted environment variables.
 - **Worker Agent** ([worker-agent/](worker-agent/)): Ed25519-signed outbound HTTPS, heartbeats, psutil metrics, runtime detection (Docker, Podman, Node.js, PHP, …), signed allowlisted jobs, automatic key rotation, hardened systemd service.
 
 ## Highlights
@@ -70,11 +74,13 @@ All configuration comes from environment variables. See [.env.example](.env.exam
 ## Installation on a VPS
 - **Worker Agent (managed servers):** `sudo ./installer/agent-install.sh --control-plane-url https://… --source ./worker-agent`. See [docs/AGENT_INSTALLATION.md](docs/AGENT_INSTALLATION.md).
 - **Control Plane:** the `installer/main-install.sh` installer arrives in Phase 7.
+- Deployment docs: [native](docs/NATIVE_DEPLOYMENT.md) · [Docker](docs/DOCKER_DEPLOYMENT.md) · [Podman](docs/PODMAN_DEPLOYMENT.md) · [rollback](docs/ROLLBACK.md) · [build security](docs/BUILD_SECURITY.md) · [jobs](docs/DEPLOYMENT_JOBS.md) · [troubleshooting](docs/DEPLOYMENT_TROUBLESHOOTING.md)
 
 ## Security notes
 - No public registration. The administrator is created at install time.
 - PostgreSQL, Redis and the Docker API must never be exposed publicly.
-- Executing repository build scripts on a managed VPS carries inherent risk. Containers are not a complete security boundary. See `docs/SECURITY.md` (Phase 7).
+- Repository code is untrusted. It runs only on the target VPS, as a per-app user in a sandbox, never on the Control Plane and never as root. Containers are not a complete security boundary, so prefer rootless Podman for untrusted code. See [docs/BUILD_SECURITY.md](docs/BUILD_SECURITY.md).
+- Application rollbacks never revert databases; see [docs/ROLLBACK.md](docs/ROLLBACK.md).
 
 ## Screenshots
 _Coming soon._

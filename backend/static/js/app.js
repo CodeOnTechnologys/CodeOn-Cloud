@@ -177,7 +177,113 @@
       });
   }
 
+  // ------------------------------------------------ Live deployment progress
+  // WebSocket first; falls back to polling the JSON log endpoint. Lines are
+  // appended with textContent (never innerHTML), so log output cannot inject markup.
+  var STAGE_ORDER = ["queued", "validating", "cloning", "building", "deploying", "starting",
+                     "health_checking", "switching_traffic", "successful"];
+  var TONES = { successful: "badge-success", failed: "badge-danger", rolled_back: "badge-warning",
+                rolling_back: "badge-warning", cancelled: "badge-neutral", created: "badge-neutral" };
+
+  function initDeployment(root) {
+    var out = root.querySelector("[data-log-output]");
+    var indicator = root.querySelector("[data-live-indicator]");
+    var badge = root.querySelector("[data-status-badge]");
+    var label = root.querySelector("[data-status-label]");
+    var msg = root.querySelector("[data-progress-message]");
+    var lastSeq = -1;
+    var terminal = root.dataset.terminal === "1";
+    var pollTimer = null;
+
+    function append(lines) {
+      var atBottom = out.scrollHeight - out.scrollTop - out.clientHeight < 40;
+      lines.forEach(function (l) {
+        var seq = l.seq !== undefined ? l.seq : l.sequence;
+        if (seq <= lastSeq) return;
+        lastSeq = seq;
+        var line = document.createElement("div");
+        var ts = (l.ts || l.timestamp || "").slice(11, 19);
+        line.textContent = ts + "  " + l.message;
+        if (l.level === "error") line.className = "text-red-400";
+        else if (l.level === "warning") line.className = "text-amber-300";
+        else if (l.stream === "system") line.className = "text-sky-300";
+        out.appendChild(line);
+      });
+      if (atBottom) out.scrollTop = out.scrollHeight;
+    }
+
+    function setStatus(s) {
+      if (!s || !s.status) return;
+      label.textContent = s.label;
+      badge.className = TONES[s.status] || "badge-info";
+      if (msg && s.message !== undefined) msg.textContent = s.message || "";
+      var idx = STAGE_ORDER.indexOf(s.status);
+      root.querySelectorAll("[data-stage]").forEach(function (li) {
+        var i = STAGE_ORDER.indexOf(li.dataset.stage);
+        li.className = "flex items-center gap-2 " + (i < idx || s.status === "successful" ? "text-emerald-600 dark:text-emerald-400"
+          : i === idx ? "font-medium text-brand-600 dark:text-brand-400" : "text-zinc-400");
+      });
+      if (s.terminal) {
+        terminal = true;
+        if (indicator) { indicator.textContent = "Finished"; indicator.className = "badge-neutral"; }
+        if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      }
+    }
+
+    function poll() {
+      fetch(root.dataset.pollUrl + "&after=" + lastSeq, { credentials: "same-origin" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) {
+          if (!data) return;
+          append(data.lines);
+          setStatus(data);
+          if (data.lines.length === 500) poll(); // more pending
+        })
+        .catch(function () {});
+    }
+
+    function startPolling() {
+      if (pollTimer || terminal) return;
+      if (indicator) { indicator.textContent = "Polling"; indicator.className = "badge-neutral"; }
+      pollTimer = setInterval(poll, 2000);
+    }
+
+    poll(); // initial backlog + current status
+    if (terminal || !("WebSocket" in window)) { if (!terminal) startPolling(); return; }
+    var scheme = window.location.protocol === "https:" ? "wss" : "ws";
+    var socket = new WebSocket(scheme + "://" + window.location.host + root.dataset.wsPath);
+    socket.onopen = function () { if (indicator) { indicator.textContent = "Live"; indicator.className = "badge-success"; } };
+    socket.onmessage = function (event) {
+      var data;
+      try { data = JSON.parse(event.data); } catch (e) { return; }
+      if (data.type === "logs") append(data.lines || []);
+      else if (data.type === "status") { setStatus(data); if (data.terminal) setTimeout(poll, 500); }
+    };
+    socket.onclose = function () { if (!terminal) startPolling(); };
+  }
+
+  // ----------------------------------------- Method filter on project form
+  function initMethodFilter() {
+    var server = document.querySelector("[data-server-select]");
+    var method = document.querySelector("[data-method-select]");
+    if (!server || !method) return;
+    function apply() {
+      var opt = server.options[server.selectedIndex];
+      var allowed = [];
+      try { allowed = JSON.parse((opt && opt.dataset.methods) || "[]"); } catch (e) { allowed = []; }
+      Array.prototype.forEach.call(method.options, function (o) {
+        o.disabled = allowed.length > 0 && allowed.indexOf(o.value) === -1;
+      });
+      if (method.selectedOptions[0] && method.selectedOptions[0].disabled) method.value = "native";
+    }
+    server.addEventListener("change", apply);
+    apply();
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
+    var live = document.querySelector("[data-deployment-live]");
+    if (live) initDeployment(live);
+    initMethodFilter();
     var list = document.querySelector("[data-live-events]");
     if (list && "WebSocket" in window) connectEvents(list);
     document.querySelectorAll("[data-usage-chart]").forEach(function (c) { renderChart(c, "usage"); });

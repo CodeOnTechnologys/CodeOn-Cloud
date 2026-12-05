@@ -31,3 +31,14 @@ def broadcast_event(event: AuditEvent) -> None:
         async_to_sync(layer.group_send)(DASHBOARD_GROUP, {"type": "dashboard.event", "html": html})
     except Exception:  # noqa: BLE001
         logger.warning("dashboard broadcast failed", exc_info=True)
+
+
+def send_to_group(group: str, message: dict) -> None:
+    """Best-effort JSON push to a Channels group (``message`` must be JSON-safe)."""
+    layer = get_channel_layer()
+    if layer is None:
+        return
+    try:
+        async_to_sync(layer.group_send)(group, {"type": "push", "payload": message})
+    except Exception:  # noqa: BLE001
+        logger.warning("group broadcast failed group=%s", group, exc_info=True)

@@ -1,0 +1,161 @@
+{% extends "app_base.html" %}
+{% load codeon %}
+{% block title %}{{ project.name }}{% endblock %}
+{% block page_title %}<a href="{% url 'projects:list' %}" class="text-zinc-500 hover:underline dark:text-zinc-400">Projects</a> / {{ project.name }}{% endblock %}
+{% block content %}
+<div class="mb-6 flex flex-wrap items-start justify-between gap-4">
+  <div class="min-w-0">
+    <div class="flex flex-wrap items-center gap-2">
+      <h2 class="text-xl font-semibold">{{ project.name }}</h2>
+      {% if health %}<span class="badge-{{ health.status|status_tone }}"><span class="dot"></span>{{ health.get_status_display }}</span>{% endif %}
+      <span class="badge-neutral">{{ project.get_deployment_method_display }}</span>
+      <span class="badge-neutral">{{ project.get_framework_display }}</span>
+      {% if project.is_paused %}<span class="badge-warning">paused</span>{% endif %}
+    </div>
+    <p class="mt-1 truncate text-sm text-zinc-500 dark:text-zinc-400">
+      <span class="font-mono">{{ project.repository_url }}</span> · <span class="font-mono">{{ project.branch }}</span>
+      → <a href="{% url 'servers:detail' project.server.pk %}" class="hover:underline">{{ project.server.name }}</a>
+    </p>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <form method="post" action="{% url 'projects:deploy' project.pk %}">{% csrf_token %}
+      <button type="submit" class="btn-primary" {% if active_deployment or project.is_paused %}disabled{% endif %}><i data-lucide="rocket" class="h-4 w-4"></i> Deploy</button>
+    </form>
+    <a href="{% url 'projects:edit' project.pk %}" class="btn-secondary"><i data-lucide="pencil" class="h-4 w-4"></i> Edit</a>
+    <a href="{% url 'projects:delete' project.pk %}" class="btn-ghost text-red-600 dark:text-red-400"><i data-lucide="trash-2" class="h-4 w-4"></i> Delete</a>
+  </div>
+</div>
+
+{% if active_deployment %}
+<a href="{% url 'projects:deployment' project.pk active_deployment.pk %}" class="mb-6 flex items-center gap-3 rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-800 hover:bg-brand-100 dark:border-brand-800 dark:bg-brand-900/30 dark:text-brand-200">
+  <i data-lucide="loader" class="h-4 w-4 animate-spin"></i>
+  Deployment #{{ active_deployment.number }} is {{ active_deployment.get_status_display|lower }} — view live progress →
+</a>
+{% endif %}
+
+<div class="grid gap-6 lg:grid-cols-3">
+  <div class="space-y-6 lg:col-span-2">
+    <section class="card">
+      <div class="card-header"><h3 class="card-title">Current release</h3></div>
+      {% if active_release %}
+      <dl class="card-body grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+        <div><dt class="text-xs text-zinc-500 dark:text-zinc-400">Release</dt><dd class="font-mono text-xs">{{ active_release.release_id }}</dd></div>
+        <div><dt class="text-xs text-zinc-500 dark:text-zinc-400">Commit</dt><dd class="font-mono text-xs">{{ active_release.commit_sha|default:"—" }}</dd></div>
+        <div><dt class="text-xs text-zinc-500 dark:text-zinc-400">Live since</dt><dd>{{ active_release.activated_at|date:"Y-m-d H:i" }} ({{ active_release.activated_at|timesince }} ago)</dd></div>
+        <div><dt class="text-xs text-zinc-500 dark:text-zinc-400">Deployment</dt><dd><a class="hover:underline" href="{% url 'projects:deployment' project.pk active_release.deployment_id %}">#{{ active_release.deployment.number }}</a></dd></div>
+        {% if active_release.artifact %}<div class="sm:col-span-2"><dt class="text-xs text-zinc-500 dark:text-zinc-400">Artifact</dt><dd class="font-mono text-xs">{% for k, v in active_release.artifact.items %}{{ k }}={{ v }} {% endfor %}</dd></div>{% endif %}
+        {% if health %}<div class="sm:col-span-2"><dt class="text-xs text-zinc-500 dark:text-zinc-400">Health</dt><dd>{{ health.message|default:"—" }}{% if health.checked_at %} · checked {{ health.checked_at|timesince }} ago{% endif %}</dd></div>{% endif %}
+      </dl>
+      <div class="flex flex-wrap gap-2 border-t border-zinc-200 px-5 py-3 dark:border-zinc-800">
+        <form method="post" action="{% url 'projects:action' project.pk 'restart' %}">{% csrf_token %}<button class="btn-secondary" type="submit" {% if active_deployment %}disabled{% endif %}><i data-lucide="rotate-cw" class="h-4 w-4"></i> Restart</button></form>
+        <form method="post" action="{% url 'projects:action' project.pk 'stop' %}">{% csrf_token %}<button class="btn-secondary" type="submit" {% if active_deployment %}disabled{% endif %}><i data-lucide="square" class="h-4 w-4"></i> Stop</button></form>
+        <form method="post" action="{% url 'projects:action' project.pk 'start' %}">{% csrf_token %}<button class="btn-secondary" type="submit" {% if active_deployment %}disabled{% endif %}><i data-lucide="play" class="h-4 w-4"></i> Start</button></form>
+      </div>
+      {% else %}
+      <div class="empty-state"><i data-lucide="rocket" class="h-6 w-6"></i>Not deployed yet.</div>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-header"><h3 class="card-title">Deployment history</h3></div>
+      {% if deployments.object_list %}
+      <div class="overflow-x-auto">
+        <table class="table">
+          <thead><tr><th>#</th><th>Status</th><th>Trigger</th><th>Commit</th><th>Duration</th><th>Started</th></tr></thead>
+          <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
+          {% for d in deployments.object_list %}
+            <tr>
+              <td><a class="font-medium hover:underline" href="{% url 'projects:deployment' project.pk d.pk %}">#{{ d.number }}</a></td>
+              <td><span class="badge-{{ d.status|status_tone }}"><span class="dot"></span>{{ d.get_status_display }}</span></td>
+              <td>{{ d.get_trigger_display }}{% if d.triggered_by %}<div class="text-xs text-zinc-400">{{ d.triggered_by }}</div>{% endif %}</td>
+              <td class="font-mono text-xs">{{ d.commit_sha|slice:":7"|default:"—" }}</td>
+              <td class="tabular-nums text-xs">{% if d.duration %}{{ d.duration.total_seconds|floatformat:0 }}s{% else %}—{% endif %}</td>
+              <td class="text-xs">{{ d.created_at|timesince }} ago</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if deployments.paginator.num_pages > 1 %}
+      <div class="flex justify-end gap-2 border-t border-zinc-200 px-5 py-3 text-sm dark:border-zinc-800">
+        {% if deployments.has_previous %}<a class="btn-secondary px-3 py-1.5" href="?page={{ deployments.previous_page_number }}">Newer</a>{% endif %}
+        {% if deployments.has_next %}<a class="btn-secondary px-3 py-1.5" href="?page={{ deployments.next_page_number }}">Older</a>{% endif %}
+      </div>
+      {% endif %}
+      {% else %}
+      <div class="empty-state">No deployments yet.</div>
+      {% endif %}
+    </section>
+
+    {% if latest_logs %}
+    <section class="card">
+      <div class="card-header"><h3 class="card-title">Latest deployment log</h3>
+        <a class="text-xs font-medium text-brand-600 hover:underline dark:text-brand-400" href="{% url 'projects:deployment' project.pk project.current_deployment_id %}">Full log →</a></div>
+      <pre class="max-h-72 overflow-auto rounded-b-xl bg-zinc-950 p-4 font-mono text-xs leading-relaxed text-zinc-200">{% for l in latest_logs %}{{ l.message }}
+{% endfor %}</pre>
+    </section>
+    {% endif %}
+  </div>
+
+  <div class="space-y-6">
+    <section class="card">
+      <div class="card-header"><h3 class="card-title">Rollback</h3></div>
+      {% if rollback_releases %}
+      <form method="post" action="{% url 'projects:rollback' project.pk %}" class="card-body space-y-3">
+        {% csrf_token %}
+        <select name="release" class="input" aria-label="Release to roll back to">
+          {% for r in rollback_releases %}<option value="{{ r.pk }}">{{ r.release_id }} · {{ r.commit_sha|slice:":7" }} · #{{ r.deployment.number }}</option>{% endfor %}
+        </select>
+        <p class="help">Restores the release's code and environment, health-checks it, then switches traffic. Database migrations are <strong>not</strong> reverted.</p>
+        <button type="submit" class="btn-secondary w-full" {% if active_deployment %}disabled{% endif %}><i data-lucide="history" class="h-4 w-4"></i> Roll back</button>
+      </form>
+      {% else %}
+      <div class="empty-state">No earlier successful release on the server.</div>
+      {% endif %}
+    </section>
+
+    <section class="card" id="environment">
+      <div class="card-header"><h3 class="card-title">Environment</h3><span class="text-xs text-zinc-500 dark:text-zinc-400">encrypted at rest</span></div>
+      {% if env_vars %}
+      <ul class="divide-y divide-zinc-100 text-sm dark:divide-zinc-800">
+        {% for v in env_vars %}
+        <li class="flex items-center justify-between gap-2 px-5 py-2">
+          <div class="min-w-0"><span class="font-mono text-xs">{{ v.key }}</span>
+            <div class="truncate font-mono text-xs text-zinc-500 dark:text-zinc-400">{{ v.masked_value|default:"(empty)" }}</div></div>
+          <form method="post" action="{% url 'projects:env_delete' project.pk v.pk %}">{% csrf_token %}<button type="submit" class="btn-ghost px-2 py-1 text-xs" aria-label="Delete {{ v.key }}"><i data-lucide="x" class="h-3.5 w-3.5"></i></button></form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}<div class="empty-state">No variables.</div>{% endif %}
+      <form method="post" action="{% url 'projects:env_set' project.pk %}" class="space-y-2 border-t border-zinc-200 p-5 dark:border-zinc-800">
+        {% csrf_token %}
+        {{ env_form.key }}
+        {{ env_form.value }}
+        <label class="flex items-center gap-2 text-xs">{{ env_form.is_secret }} Secret (masked, redacted from logs)</label>
+        <button type="submit" class="btn-secondary w-full">Save variable</button>
+        <p class="help">Setting an existing key replaces (rotates) it. Changes apply on the next deployment. <code>PORT</code> is reserved.</p>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="card-header"><h3 class="card-title">Configuration</h3></div>
+      <dl class="card-body space-y-2 text-xs">
+        <div><dt class="text-zinc-500 dark:text-zinc-400">Install</dt><dd class="break-all font-mono">{{ project.install_command|default:"—" }}</dd></div>
+        <div><dt class="text-zinc-500 dark:text-zinc-400">Build</dt><dd class="break-all font-mono">{{ project.build_command|default:"—" }}</dd></div>
+        <div><dt class="text-zinc-500 dark:text-zinc-400">Start</dt><dd class="break-all font-mono">{{ project.start_command|default:"—" }}</dd></div>
+        <div><dt class="text-zinc-500 dark:text-zinc-400">Health</dt><dd class="font-mono">{{ project.health_check_type }} {{ project.health_check_path }} → {{ project.health_check_expected_status }}</dd></div>
+        <div><dt class="text-zinc-500 dark:text-zinc-400">Domains</dt><dd>{% for d in project.domains.all %}{{ d.hostname }} {% empty %}none (domains arrive in Phase 5){% endfor %}</dd></div>
+      </dl>
+    </section>
+
+    {% if recent_actions %}
+    <section class="card">
+      <div class="card-header"><h3 class="card-title">Recent actions</h3></div>
+      <ul class="divide-y divide-zinc-100 text-xs dark:divide-zinc-800">
+        {% for j in recent_actions %}<li class="flex justify-between px-5 py-2"><span>{{ j.get_job_type_display }}</span><span class="{% if j.status == 'succeeded' %}text-emerald-600{% elif j.status == 'failed' %}text-red-600{% else %}text-zinc-500{% endif %}">{{ j.get_status_display }}</span></li>{% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

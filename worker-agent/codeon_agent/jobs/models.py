@@ -55,12 +55,21 @@ class HealthCheckPayload(_Payload):
         return value
 
 
-PAYLOAD_MODELS: dict[str, type[_Payload]] = {
+PAYLOAD_MODELS: dict[str, type[BaseModel]] = {
     "collect_metrics": EmptyPayload,
     "health_check": HealthCheckPayload,
     "report_agent_status": EmptyPayload,
     "runtime_detection": EmptyPayload,
 }
+
+
+def _register_deployment_models() -> None:
+    from ..deploy.models import ASYNC_JOB_MODELS
+
+    PAYLOAD_MODELS.update(ASYNC_JOB_MODELS)
+
+
+_register_deployment_models()
 
 
 class Outcome(BaseModel):

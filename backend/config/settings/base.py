@@ -165,6 +165,14 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.agents.tasks.purge_old_agent_logs",
         "schedule": timedelta(hours=6),
     },
+    "fail-orphaned-deployments": {
+        "task": "apps.deployments.tasks.fail_orphaned_deployments",
+        "schedule": timedelta(seconds=60),
+    },
+    "purge-deployment-logs": {
+        "task": "apps.deployments.tasks.purge_old_deployment_logs",
+        "schedule": timedelta(hours=24),
+    },
 }
 
 # --------------------------------------------------------------------------- #
@@ -268,6 +276,14 @@ CODEON_AGENT_JOB_POLL_INTERVAL_SECONDS = env.int("CODEON_AGENT_JOB_POLL_INTERVAL
 CODEON_AGENT_LOG_RETENTION_DAYS = env.int("CODEON_AGENT_LOG_RETENTION_DAYS", default=14)
 CODEON_METRICS_RAW_RETENTION_HOURS = env.int("CODEON_METRICS_RAW_RETENTION_HOURS", default=48)
 CODEON_METRICS_HOURLY_RETENTION_DAYS = env.int("CODEON_METRICS_HOURLY_RETENTION_DAYS", default=90)
+
+# --------------------------------------------------------------------------- #
+# Deployments (see docs/DEPLOYMENT_ENGINE.md)
+# --------------------------------------------------------------------------- #
+# A queued deployment job must be claimed by the agent within this window.
+CODEON_DEPLOY_CLAIM_TIMEOUT_SECONDS = env.int("CODEON_DEPLOY_CLAIM_TIMEOUT_SECONDS", default=15 * 60)
+CODEON_DEPLOY_LOG_MAX_BYTES = env.int("CODEON_DEPLOY_LOG_MAX_BYTES", default=5 * 1024 * 1024)
+CODEON_DEPLOY_LOG_RETENTION_DAYS = env.int("CODEON_DEPLOY_LOG_RETENTION_DAYS", default=90)
 
 # --------------------------------------------------------------------------- #
 # REST framework

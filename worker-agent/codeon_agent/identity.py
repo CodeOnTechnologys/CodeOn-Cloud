@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
+import threading
 import stat
 import time
 from dataclasses import dataclass, field
@@ -67,7 +69,9 @@ def _private_bytes(key: Ed25519PrivateKey) -> bytes:
 
 def secure_write(path: Path, data: bytes) -> None:
     """Atomically write ``data`` to ``path`` with owner-only permissions."""
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    # Unique per write: the main loop and deployment threads may write the
+    # same file concurrently; a shared temp name would let writes collide.
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.{secrets.token_hex(4)}.tmp")
     flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0)
     if POSIX:
         flags |= os.O_NOFOLLOW

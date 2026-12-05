@@ -138,3 +138,22 @@ class LogsRequest(Strict):
 class RotateKeyRequest(Strict):
     new_public_key: PublicKeyB64
     proof: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9+/]{86}==$")]
+
+
+# ------------------------------------------------------ deployment progress
+class DeployLogLine(Strict):
+    sequence: Annotated[int, Field(ge=0, le=999_999_998)]
+    timestamp: UnixTs
+    level: Literal["debug", "info", "warning", "error"] = "info"
+    stream: Literal["system", "build", "deploy", "app"] = "deploy"
+    stage: Annotated[str, StringConstraints(max_length=20)] = ""
+    message: Annotated[str, StringConstraints(max_length=4000)]
+
+
+class ProgressRequest(Strict):
+    stage: Literal[
+        "validating", "cloning", "building", "deploying", "starting",
+        "health_checking", "switching_traffic", "rolling_back",
+    ] | None = None
+    message: Annotated[str, StringConstraints(max_length=300)] = ""
+    logs: list[DeployLogLine] = Field(default_factory=list, max_length=500)

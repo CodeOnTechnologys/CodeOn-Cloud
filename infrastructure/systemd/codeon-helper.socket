@@ -1,0 +1,16 @@
+# CodeOn Cloud privileged deployment helper — socket
+# Only root and members of the codeon-agent group can connect; the helper
+# additionally verifies the peer uid (SO_PEERCRED) on every connection.
+[Unit]
+Description=CodeOn Cloud deployment helper socket
+
+[Socket]
+ListenStream=/run/codeon-helper.sock
+SocketUser=root
+SocketGroup=codeon-agent
+SocketMode=0660
+Accept=no
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

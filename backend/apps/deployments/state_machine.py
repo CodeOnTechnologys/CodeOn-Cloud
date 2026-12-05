@@ -63,6 +63,14 @@ def _build_transitions() -> dict[DeploymentStatus, frozenset[DeploymentStatus]]:
     t: dict[DeploymentStatus, set[DeploymentStatus]] = {s: set() for s in DeploymentStatus}
     for current, nxt in zip(PIPELINE, PIPELINE[1:], strict=False):
         t[current].add(nxt)
+    # Pipelines may skip stages that do not apply (a static site has no
+    # STARTING, a rollback has no CLONING/BUILDING) — but only *forward* and
+    # only up to HEALTH_CHECKING. HEALTH_CHECKING → SWITCHING_TRAFFIC →
+    # SUCCESSFUL is strictly sequential, so health checks can never be skipped.
+    gate = PIPELINE.index(S.HEALTH_CHECKING)
+    for i in range(1, gate):  # from QUEUED onward (CREATED must be queued first)
+        for j in range(i + 1, gate + 1):
+            t[PIPELINE[i]].add(PIPELINE[j])
     for state in ACTIVE - {S.ROLLING_BACK}:
         t[state].add(S.FAILED)
     for state in _CANCELLABLE:

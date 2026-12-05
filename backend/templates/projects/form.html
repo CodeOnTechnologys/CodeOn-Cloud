@@ -1,0 +1,73 @@
+{% extends "app_base.html" %}
+{% block title %}{% if creating %}New project{% else %}Edit {{ project.name }}{% endif %}{% endblock %}
+{% block page_title %}{% if creating %}New project{% else %}Edit project{% endif %}{% endblock %}
+{% block content %}
+<form method="post" class="max-w-4xl space-y-6" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="field-error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+
+  <section class="card">
+    <div class="card-header"><h2 class="card-title">General</h2></div>
+    <div class="card-body grid gap-5 sm:grid-cols-2">
+      {% include "projects/_field.html" with field=form.name %}
+      {% include "projects/_field.html" with field=form.slug %}
+      <div class="sm:col-span-2">{% include "projects/_field.html" with field=form.description %}</div>
+      {% include "projects/_field.html" with field=form.server %}
+      {% include "projects/_field.html" with field=form.deployment_method %}
+      {% include "projects/_field.html" with field=form.framework %}
+      <label class="flex items-center gap-2 self-end pb-2 text-sm">{{ form.is_paused }} Paused (reject new deployments)</label>
+    </div>
+    <p class="help px-5 pb-4">Only methods the selected server's agent reports as working can be chosen.</p>
+  </section>
+
+  <section class="card">
+    <div class="card-header"><h2 class="card-title">Source</h2></div>
+    <div class="card-body grid gap-5 sm:grid-cols-2">
+      <div class="sm:col-span-2">{% include "projects/_field.html" with field=form.repository_url %}</div>
+      {% include "projects/_field.html" with field=form.branch %}
+      {% include "projects/_field.html" with field=form.pinned_commit %}
+      {% include "projects/_field.html" with field=form.git_credential %}
+      {% include "projects/_field.html" with field=form.root_directory %}
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-header"><h2 class="card-title">Build &amp; run</h2></div>
+    <div class="card-body grid gap-5">
+      {% include "projects/_field.html" with field=form.install_command %}
+      {% include "projects/_field.html" with field=form.build_command %}
+      {% include "projects/_field.html" with field=form.start_command %}
+      <div class="grid gap-5 sm:grid-cols-2">
+        {% include "projects/_field.html" with field=form.static_output_directory %}
+        {% include "projects/_field.html" with field=form.app_port %}
+        {% include "projects/_field.html" with field=form.dockerfile_path %}
+        {% include "projects/_field.html" with field=form.compose_file_path %}
+        {% include "projects/_field.html" with field=form.compose_service %}
+        {% include "projects/_field.html" with field=form.deploy_timeout_seconds %}
+        {% include "projects/_field.html" with field=form.cpu_limit %}
+        {% include "projects/_field.html" with field=form.memory_limit_mb %}
+        {% include "projects/_field.html" with field=form.release_retention %}
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-header"><h2 class="card-title">Health check</h2></div>
+    <div class="card-body grid gap-5 sm:grid-cols-3">
+      {% include "projects/_field.html" with field=form.health_check_type %}
+      {% include "projects/_field.html" with field=form.health_check_path %}
+      {% include "projects/_field.html" with field=form.health_check_expected_status %}
+      {% include "projects/_field.html" with field=form.health_check_expected_content %}
+      {% include "projects/_field.html" with field=form.health_check_timeout_seconds %}
+      {% include "projects/_field.html" with field=form.health_check_retries %}
+      {% include "projects/_field.html" with field=form.health_check_interval_seconds %}
+    </div>
+    <p class="help px-5 pb-4">The agent checks the app on its own assigned local port only. A deployment never succeeds before this check passes.</p>
+  </section>
+
+  <div class="flex gap-2">
+    <button type="submit" class="btn-primary">{% if creating %}Create project{% else %}Save changes{% endif %}</button>
+    <a href="{% if creating %}{% url 'projects:list' %}{% else %}{% url 'projects:detail' project.pk %}{% endif %}" class="btn-secondary">Cancel</a>
+  </div>
+</form>
+{% endblock %}

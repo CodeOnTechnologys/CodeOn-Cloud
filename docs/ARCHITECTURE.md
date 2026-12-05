@@ -57,25 +57,40 @@ Full specification: [AGENT_PROTOCOL.md](AGENT_PROTOCOL.md). Threat model: [AGENT
 | Heartbeat / liveness | `apps/servers/services.py`, `tasks.py` | `codeon_agent/heartbeat.py`, `scheduler.py` |
 | Metrics | `apps/monitoring/services.py`, `tasks.py` | `codeon_agent/metrics/` |
 
-## 3. Deployment engine
+## 3. Deployment engine (implemented in Phase 3)
 
-The adapter interface is shared by every method and implemented in the agent:
-`validate → prepare → build → deploy → health_check → (switch traffic) → rollback`.
+Full description: [DEPLOYMENT_ENGINE.md](DEPLOYMENT_ENGINE.md). Security model: [BUILD_SECURITY.md](BUILD_SECURITY.md).
 
-- **Native** uses `/opt/codeon/apps/<slug>/releases/<id>`, a `current` symlink, `shared/`, a per-project venv or node_modules, a systemd unit and an Nginx upstream switch.
-- **Docker / Podman** build the new image, run it alongside the old container, health-check it, switch the Traefik or Nginx route, then stop the old container. Podman runs rootless where possible.
+```mermaid
+flowchart LR
+  UI[Projects UI] --> SVC[deployments.services]
+  SVC -->|Celery| JOB[(DeploymentJob)]
+  AG[Agent main loop] -->|signed poll| JOB
+  AG --> RUN[DeploymentRunner<br/>worker threads]
+  RUN --> AD[Native / Docker / Podman adapter]
+  AD -->|typed ops, Unix socket| HLP[codeon-helper (root)]
+  HLP --> SYS[systemd-run · systemctl · nginx · docker · podman as app user]
+  RUN -->|signed progress + result| SVC
+  SVC -->|Channels| UI
+```
+
+- **One signed job per deployment**, whose stages are reported as progress. Separate jobs for rollback, start/stop/restart and cleanup.
+- **Privilege separation:** the agent stays unprivileged and fully sandboxed. A socket-activated root helper performs a fixed set of typed operations, reachable only by the agent's uid. Project commands run as a per-app user inside sandboxed transient systemd units, never as root.
+- **Blue/green slots** with agent-assigned ports. Health-gated Nginx upstream switching with automatic restore. The previous release keeps serving until the new one is healthy.
+- **Releases** are immutable (`releases/<id>` or `codeon/<app>:<id>`). Each keeps its own env file and manifest, so rollback restores code and configuration together. Persistent data lives in `shared/` and named volumes, and is never deleted.
 
 ### State machine (`apps/deployments/state_machine.py`)
 
 ```
 created → queued → validating → cloning → building → deploying → starting
         → health_checking → switching_traffic → successful
+forward skips allowed only up to health_checking (static sites, rollbacks)
 any in-progress state → failed
 created … building → cancelled            (nothing on the server has changed yet)
 starting / health_checking / switching_traffic → rolling_back → rolled_back | failed
 ```
 
-Manual rollback creates a **new** deployment with `trigger=rollback`, so history is never rewritten. The partial unique index `deploy_one_active_per_project` guarantees at most one in-flight deployment per project at the database level. Transitions take a row lock.
+Manual rollback creates a **new** deployment with `trigger=rollback`, so history is never rewritten. The partial unique index `deploy_one_active_per_project` guarantees at most one in-flight deployment per project at the database level. Transitions take a row lock. The Control Plane accepts a success result only in `switching_traffic` with a passing health result.
 
 ## 4. Data model (ERD)
 
@@ -135,7 +150,7 @@ backend/            Django control plane
                     monitoring, notifications, backups
   templates/ static/ requirements/
 frontend/           Tailwind config + vendoring script (output committed to backend/static)
-worker-agent/       standalone agent package (Phase 2)
+worker-agent/       standalone agent package (agent, deployment runner/adapters, root helper)
 installer/          installers and maintenance scripts (Phase 7)
 infrastructure/     nginx / systemd / traefik templates (Phases 5 and 7)
 scripts/            Windows CMD developer scripts
@@ -144,4 +159,4 @@ docs/
 
 Changes from the module list in the master prompt:
 - `logs` is merged into `deployments.DeploymentLog`. Application logs are added in Phase 6.
-- `build_system`'s framework presets move into the agent's runtime adapters (Phase 3).
+- `build_system`'s framework presets live in `backend/apps/projects/frameworks.py`. They fill blank commands at save time, so the exact commands are visible in the UI; the agent never invents commands.

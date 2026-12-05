@@ -17,6 +17,7 @@ from __future__ import annotations
 import concurrent.futures
 import json
 import logging
+import threading
 import time
 from collections import OrderedDict
 from collections.abc import Callable
@@ -47,6 +48,7 @@ class ProcessedJobs:
     def __init__(self, path: Path, limit: int = 500) -> None:
         self.path, self.limit = path, limit
         self._items: OrderedDict[str, dict[str, Any]] = OrderedDict()
+        self._lock = threading.Lock()  # shared by the main loop and deployment threads
         if path.is_file():
             try:
                 data = json.loads(path.read_text(encoding="utf-8"))
@@ -56,17 +58,24 @@ class ProcessedJobs:
                 logger.warning("processed job store unreadable; starting empty")
 
     def get(self, job_id: str) -> dict[str, Any] | None:
-        return self._items.get(job_id)
+        with self._lock:
+            return self._items.get(job_id)
+
+    def items(self) -> list[tuple[str, dict[str, Any]]]:
+        with self._lock:
+            return list(self._items.items())
 
     def add(self, job_id: str, outcome: dict[str, Any]) -> None:
-        self._items[job_id] = outcome
-        while len(self._items) > self.limit:
-            self._items.popitem(last=False)
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            secure_write(self.path, json.dumps(self._items).encode("utf-8"))
-        except OSError:
-            logger.warning("could not persist processed job store", exc_info=True)
+        with self._lock:
+            self._items[job_id] = outcome
+            while len(self._items) > self.limit:
+                self._items.popitem(last=False)
+            snapshot = json.dumps(self._items).encode("utf-8")
+            try:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                secure_write(self.path, snapshot)
+            except OSError:
+                logger.warning("could not persist processed job store", exc_info=True)
 
 
 class JobDispatcher:
@@ -76,9 +85,11 @@ class JobDispatcher:
         handlers: dict[str, Callable[[Any], dict[str, Any]]],
         processed: ProcessedJobs,
         clock: Callable[[], float] = time.time,
+        async_types: frozenset[str] | set[str] = frozenset(),
     ) -> None:
         self.identity = identity
         self.handlers = handlers
+        self.async_types = frozenset(async_types)
         self.processed = processed
         self.clock = clock
         self._pool = concurrent.futures.ThreadPoolExecutor(max_workers=2, thread_name_prefix="codeon-job")
@@ -105,7 +116,7 @@ class JobDispatcher:
         if envelope.issued_at > now + MAX_FUTURE_SKEW:
             raise JobRejected("job issued in the future (clock skew?)", envelope.job_id, reportable=True)
         model = PAYLOAD_MODELS.get(envelope.job_type)
-        if model is None or envelope.job_type not in self.handlers:
+        if model is None or (envelope.job_type not in self.handlers and envelope.job_type not in self.async_types):
             raise JobRejected(f"job type {envelope.job_type!r} is not allowed", envelope.job_id, reportable=True)
         try:
             payload = model.model_validate(envelope.payload)

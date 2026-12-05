@@ -226,3 +226,20 @@ def rotate_key(request: HttpRequest, agent: Agent, data: schemas.RotateKeyReques
             "previous_key_valid_until": int(rotated.previous_key_valid_until.timestamp()),
         }
     )
+
+
+# -------------------------------------------------------------- progress
+@agent_endpoint(schemas.ProgressRequest)
+def job_progress(request: HttpRequest, agent: Agent, data: schemas.ProgressRequest, job_id) -> JsonResponse:
+    from apps.deployments.models import DeploymentJob
+    from apps.deployments.services import DeploymentError, apply_progress
+
+    job = DeploymentJob.objects.select_related("deployment__project").filter(pk=job_id, server_id=agent.server_id).first()
+    if job is None:
+        return error("not_found", "Job not found.", 404)
+    if job.claimed_by_id != agent.pk or job.status not in (DeploymentJob.Status.CLAIMED, DeploymentJob.Status.RUNNING):
+        return error("not_claimed", "Job is not running on this agent.", 409)
+    try:
+        return ok(apply_progress(job, data))
+    except DeploymentError as exc:
+        return error(exc.code, exc.message, 400)

@@ -72,13 +72,34 @@ class HealthCheckPayload(_Payload):
         return value
 
 
-PAYLOAD_SCHEMAS: dict[str, type[_Payload]] = {
+DIAGNOSTIC_SCHEMAS: dict[str, type[BaseModel]] = {
     JT.COLLECT_METRICS: EmptyPayload,
     JT.HEALTH_CHECK: HealthCheckPayload,
     JT.REPORT_AGENT_STATUS: EmptyPayload,
     JT.RUNTIME_DETECTION: EmptyPayload,
 }
-DIAGNOSTIC_JOB_TYPES = list(PAYLOAD_SCHEMAS)
+DIAGNOSTIC_JOB_TYPES = list(DIAGNOSTIC_SCHEMAS)
+
+
+def _deployment_schemas() -> dict[str, type[BaseModel]]:
+    from apps.deployments.payloads import AppActionPayload, CleanupPayload, DeployPayload, RollbackPayload
+
+    return {
+        JT.DEPLOY_NATIVE: DeployPayload,
+        JT.DEPLOY_DOCKER: DeployPayload,
+        JT.DEPLOY_PODMAN: DeployPayload,
+        JT.ROLLBACK_DEPLOYMENT: RollbackPayload,
+        JT.START_APPLICATION: AppActionPayload,
+        JT.STOP_APPLICATION: AppActionPayload,
+        JT.RESTART_APPLICATION: AppActionPayload,
+        JT.CLEANUP_RELEASE: CleanupPayload,
+    }
+
+
+# Every dispatchable job type and its strict payload schema. Anything not
+# listed here (e.g. clone/build as standalone jobs) can never reach an agent.
+PAYLOAD_SCHEMAS: dict[str, type[BaseModel]] = {**DIAGNOSTIC_SCHEMAS, **_deployment_schemas()}
+DEPLOY_SECRET_JOB_TYPES = {JT.DEPLOY_NATIVE, JT.DEPLOY_DOCKER, JT.DEPLOY_PODMAN}
 
 
 # ------------------------------------------------------------ creation
@@ -93,6 +114,8 @@ def create_job(
     max_attempts: int = 2,
     idempotency_key: str | None = None,
     request=None,
+    deployment=None,
+    audit: bool = True,
 ) -> DeploymentJob:
     schema = PAYLOAD_SCHEMAS.get(job_type)
     if schema is None:
@@ -100,11 +123,15 @@ def create_job(
     if not Agent.objects.filter(server=server, status=Agent.Status.ACTIVE).exists():
         raise JobError("no_agent", "This server has no enrolled agent.", 409)
     try:
-        clean = schema.model_validate(payload or {}).model_dump(exclude_none=True)
+        model = schema.model_validate(payload or {})
     except ValidationError as exc:
         raise JobError("invalid_payload", "; ".join(e["msg"] for e in exc.errors())) from exc
+    # Diagnostic payloads drop None; deployment payloads keep explicit nulls
+    # (the agent's strict schema expects every field).
+    clean = model.model_dump(exclude_none=job_type in DIAGNOSTIC_SCHEMAS)
     job = DeploymentJob.objects.create(
         server=server,
+        deployment=deployment,
         job_type=job_type,
         payload=clean,
         idempotency_key=idempotency_key or f"{job_type}:{uuid.uuid4()}",
@@ -113,7 +140,8 @@ def create_job(
         max_attempts=max_attempts,
         created_by=user,
     )
-    record_event("job.created", request=request, actor=user, target=server, metadata={"job_id": str(job.pk), "type": job_type})
+    if audit:
+        record_event("job.created", request=request, actor=user, target=server, metadata={"job_id": str(job.pk), "type": job_type})
     return job
 
 
@@ -126,13 +154,20 @@ def expire_pending(server_id=None) -> int:
 
 
 def build_envelope(job: DeploymentJob, agent: Agent) -> dict[str, Any]:
+    payload = dict(job.payload)
+    if job.job_type in DEPLOY_SECRET_JOB_TYPES and job.deployment_id:
+        # Secrets are resolved now, travel only inside this signed envelope
+        # (over TLS), and are never written to the job row or any log.
+        from apps.deployments.services import deploy_secrets
+
+        payload["secrets"] = deploy_secrets(job)
     return {
         "version": 1,
         "job_id": str(job.pk),
         "job_type": job.job_type,
         "agent_id": str(agent.pk),
         "server_id": str(job.server_id),
-        "payload": job.payload,
+        "payload": payload,
         "issued_at": int(timezone.now().timestamp()),
         "expires_at": int(job.expires_at.timestamp()),
         "timeout_seconds": job.timeout_seconds,
@@ -146,7 +181,7 @@ def claim_jobs(agent: Agent, max_jobs: int) -> list[dict[str, Any]]:
     expire_pending(agent.server_id)
     claimed: list[dict[str, Any]] = []
     candidates = DeploymentJob.objects.filter(
-        server_id=agent.server_id, status=ST.PENDING, job_type__in=DIAGNOSTIC_JOB_TYPES
+        server_id=agent.server_id, status=ST.PENDING, job_type__in=list(PAYLOAD_SCHEMAS)
     ).order_by("-priority", "created_at")[: max_jobs * 2]
     now = timezone.now()
     for job in candidates:
@@ -206,6 +241,10 @@ def record_result(agent: Agent, job_id: str, data, *, agent_label: str) -> tuple
         job.save()
     if job.status == ST.SUCCEEDED:
         _apply_side_effects(agent, job)
+    if job.status in (ST.SUCCEEDED, ST.FAILED) and job.job_type not in DIAGNOSTIC_SCHEMAS:
+        from apps.deployments.services import apply_job_result
+
+        apply_job_result(job, data)
     if job.status in (ST.SUCCEEDED, ST.FAILED):
         record_event(
             f"job.{job.status}",

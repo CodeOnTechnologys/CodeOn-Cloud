@@ -61,8 +61,10 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service
 # AF_NETLINK: interface enumeration; AF_UNIX: systemd notify + container CLIs.
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
-# Phase 3 container adapters (rootless Podman) will need user namespaces and
-# will relax this via a drop-in. Until then Podman may be reported unavailable.
+# Unchanged in Phase 3: privileged deployment work (systemd units, Nginx,
+# Docker, rootless Podman as per-app users) is delegated to the separate
+# codeon-helper service over a local socket, so the agent itself never needs
+# namespaces, capabilities or new privileges.
 RestrictNamespaces=yes
 
 # --- Resources --------------------------------------------------------------

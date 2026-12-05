@@ -23,6 +23,9 @@
       <div>
         <p class="px-3 pb-2 text-xs font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Infrastructure</p>
         <div class="space-y-1">
+          <a href="{% url 'projects:list' %}" class="nav-link {% nav_active 'projects:list' %}">
+            <i data-lucide="folder-git-2" class="h-4 w-4"></i> Projects
+          </a>
           <a href="{% url 'servers:list' %}" class="nav-link {% nav_active 'servers:list' %}">
             <i data-lucide="server" class="h-4 w-4"></i> Servers
           </a>

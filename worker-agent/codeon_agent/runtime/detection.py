@@ -63,6 +63,7 @@ class RuntimeDetector:
     runner: Runner = _default_runner
     timeout: float = 5.0
     cache_seconds: float = 600.0
+    helper: object | None = None  # privileged helper: sees engines the sandboxed agent cannot
     _cache: dict | None = field(default=None, init=False)
     _cached_at: float = field(default=0.0, init=False)
 
@@ -92,6 +93,17 @@ class RuntimeDetector:
             ok, out = self._probe(*PODMAN_ROOTLESS_PROBE)
             podman["rootless"] = (out.strip().lower() == "true") if ok else None
 
+        if self.helper is not None and getattr(self.helper, "available", lambda: False)():
+            try:
+                caps = self.helper.call("capabilities", {})
+                docker = {"available": bool(caps.get("docker")), "version": str(caps.get("docker_version", ""))[:40]}
+                podman = {"available": bool(caps.get("podman")), "version": str(caps.get("podman_version", ""))[:40],
+                          "rootless": True if caps.get("podman") else None}
+                for tool in ("nginx", "git"):
+                    if caps.get(tool) and tool not in runtimes:
+                        runtimes[tool] = "present"
+            except Exception:  # noqa: BLE001 - fall back to the agent's own view
+                pass
         self._cache = {"runtimes": runtimes, "docker": docker, "podman": podman}
         self._cached_at = time.monotonic()
         return self._cache

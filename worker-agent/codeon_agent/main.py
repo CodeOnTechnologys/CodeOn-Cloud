@@ -79,7 +79,10 @@ def _build_runtime(config, shipping=None) -> AgentRuntime:
     client = ControlPlaneClient(config, store)
     client.identity = identity
     collector = MetricsCollector(config.disk_path)
-    detector = RuntimeDetector()
+    from .privileged.ipc import HelperClient
+
+    helper = HelperClient(config.helper_socket)
+    detector = RuntimeDetector(helper=helper if helper.available() else None)
     runtime_holder: dict = {}
     ctx = HandlerContext(
         collector=collector,
@@ -88,10 +91,59 @@ def _build_runtime(config, shipping=None) -> AgentRuntime:
         started_at=time.time(),
         status_provider=lambda: runtime_holder["rt"].status_snapshot(),
     )
-    dispatcher = JobDispatcher(identity, build_handlers(ctx), ProcessedJobs(config.state_dir / "processed_jobs.json"))
-    runtime = AgentRuntime(config, client, store, identity, collector, detector, dispatcher, shipping)
+    processed = ProcessedJobs(config.state_dir / "processed_jobs.json")
+    runner = build_deployment_runner(config, client, processed)
+    dispatcher = JobDispatcher(identity, build_handlers(ctx), processed,
+                               async_types=runner.job_types if runner else frozenset())
+    runtime = AgentRuntime(config, client, store, identity, collector, detector, dispatcher, shipping, runner=runner)
     runtime_holder["rt"] = runtime
     return runtime
+
+
+def build_deployment_runner(config, client, processed):
+    """Deployments need the root helper socket (Linux). Without it the agent
+    still runs, reporting metrics and diagnostics, and rejects deployment jobs."""
+    from .deploy.adapters.container import DockerAdapter, PodmanAdapter
+    from .deploy.adapters.native import NativeAdapter
+    from .deploy.runner import DeploymentRunner
+    from .deploy.state import AppStateStore
+    from .privileged.ipc import HelperClient
+
+    helper = HelperClient(config.helper_socket)
+    if not helper.available():
+        logger.warning("privileged helper socket %s not found: deployments are disabled on this server", config.helper_socket)
+        return None
+    states = AppStateStore(config.state_dir)
+    adapters = {"native": NativeAdapter(helper, states), "docker": DockerAdapter(helper, states),
+                "podman": PodmanAdapter(helper, states)}
+    return DeploymentRunner(client, adapters, processed, max_workers=config.max_concurrent_deployments)
+
+
+def cmd_helper(args, config) -> int:
+    """Run the privileged helper (root). Normally started by codeon-helper.socket."""
+    import os
+
+    from .privileged.ipc import HelperServer, listener_from_systemd_or_path
+    from .privileged.ops import HelperOps
+
+    configure_logging(config.log_level, config.log_format)
+    if os.geteuid() != 0:
+        logger.error("the helper must run as root")
+        return EXIT_ERROR
+    import pwd  # POSIX only
+
+    allowed = {0, pwd.getpwnam(args.agent_user).pw_uid}
+    server = HelperServer(HelperOps(), allowed)
+    listener = listener_from_systemd_or_path(config.helper_socket)
+
+    def _stop(signum, _frame):
+        server.stop()
+
+    signal.signal(signal.SIGTERM, _stop)
+    signal.signal(signal.SIGINT, _stop)
+    logger.info("helper listening on %s", config.helper_socket)
+    server.serve(listener)
+    return 0
 
 
 def cmd_run(args, config) -> int:
@@ -195,6 +247,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("status", allow_abbrev=False, help="Show identity status")
     sub.add_parser("rotate-key", allow_abbrev=False, help="Rotate the agent key now")
     sub.add_parser("verify", allow_abbrev=False, help="Send one signed heartbeat to verify connectivity")
+    p_helper = sub.add_parser("helper", allow_abbrev=False, help="Run the privileged deployment helper (root only)")
+    p_helper.add_argument("--agent-user", default="codeon-agent", help="Only this user (and root) may connect")
     sub.add_parser("check-config", allow_abbrev=False, help="Validate configuration")
     sub.add_parser("version", allow_abbrev=False, help="Print version")
     return parser
@@ -214,7 +268,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"valid": True, "control_plane_url": config.control_plane_url, "state_dir": str(config.state_dir)}))
         return 0
     handlers = {
-        "enroll": cmd_enroll, "run": cmd_run, "status": cmd_status, "rotate-key": cmd_rotate, "verify": cmd_verify,
+        "enroll": cmd_enroll, "run": cmd_run, "status": cmd_status, "rotate-key": cmd_rotate, "verify": cmd_verify, "helper": cmd_helper,
     }
     return handlers[args.command](args, config)
 

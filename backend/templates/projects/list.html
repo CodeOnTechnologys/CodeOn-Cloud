@@ -1,0 +1,29 @@
+{% extends "app_base.html" %}
+{% block title %}Projects{% endblock %}
+{% block page_title %}Projects{% endblock %}
+{% block content %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <h2 class="text-lg font-semibold">Projects</h2>
+    <p class="text-sm text-zinc-500 dark:text-zinc-400">Git repositories deployed to your servers: native, Docker or Podman.</p>
+  </div>
+  <a href="{% url 'projects:create' %}" class="btn-primary"><i data-lucide="plus" class="h-4 w-4"></i> New project</a>
+</div>
+<div class="card">
+  <form class="card-header flex-wrap" method="get" hx-get="{% url 'projects:list' %}" hx-target="#project-rows" hx-push-url="true"
+        hx-trigger="input changed delay:300ms from:input, change from:select">
+    <div class="relative min-w-[12rem] flex-1">
+      <i data-lucide="search" class="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-zinc-400"></i>
+      <input type="search" name="q" value="{{ q }}" placeholder="Search projects" class="input pl-9" aria-label="Search projects">
+    </div>
+    <select name="method" class="input w-auto" aria-label="Deployment method">
+      <option value="">All methods</option>
+      <option value="native" {% if method == "native" %}selected{% endif %}>Native</option>
+      <option value="docker" {% if method == "docker" %}selected{% endif %}>Docker</option>
+      <option value="podman" {% if method == "podman" %}selected{% endif %}>Podman</option>
+    </select>
+    <noscript><button type="submit" class="btn-secondary">Filter</button></noscript>
+  </form>
+  <div id="project-rows" hx-get="{{ request.get_full_path }}" hx-trigger="every 15s">{% include "projects/_rows.html" %}</div>
+</div>
+{% endblock %}

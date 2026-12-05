@@ -1,0 +1,29 @@
+{% load codeon %}
+{% if projects %}
+<div class="overflow-x-auto">
+  <table class="table">
+    <thead><tr><th>Project</th><th>Server</th><th>Method</th><th>Health</th><th>Current deployment</th><th>Branch</th></tr></thead>
+    <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
+    {% for p in projects %}
+      <tr>
+        <td>
+          <a href="{% url 'projects:detail' p.pk %}" class="font-medium text-zinc-900 hover:underline dark:text-zinc-100">{{ p.name }}</a>
+          <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ p.get_framework_display }}{% if p.is_paused %} · <span class="text-amber-600">paused</span>{% endif %}</div>
+        </td>
+        <td>{{ p.server.name }}</td>
+        <td><span class="badge-neutral">{{ p.deployment_method }}</span></td>
+        <td>{% if p.health %}<span class="badge-{{ p.health.status|status_tone }}"><span class="dot"></span>{{ p.health.get_status_display }}</span>{% else %}<span class="text-xs text-zinc-400">not deployed</span>{% endif %}</td>
+        <td class="text-xs">
+          {% if p.active_status %}<span class="badge-info"><span class="dot animate-pulse"></span>{{ p.active_status|cut:"_"|capfirst }}</span>
+          {% elif p.current_deployment %}#{{ p.current_deployment.number }} · <span class="font-mono">{{ p.current_deployment.commit_sha|slice:":7" }}</span> · {{ p.current_deployment.finished_at|timesince }} ago
+          {% else %}—{% endif %}
+        </td>
+        <td class="font-mono text-xs">{{ p.branch }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty-state"><i data-lucide="folder-git-2" class="h-6 w-6"></i>{% if q or method %}No projects match these filters.{% else %}No projects yet.{% endif %}</div>
+{% endif %}

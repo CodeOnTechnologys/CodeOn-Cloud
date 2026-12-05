@@ -1,0 +1,9 @@
+<div class="space-y-2">
+  <p class="text-xs text-zinc-500 dark:text-zinc-400">{{ page.paginator.count }} line{{ page.paginator.count|pluralize }}{% if q %} matching “{{ q }}”{% endif %} · page {{ page.number }} of {{ page.paginator.num_pages }}</p>
+  <pre class="max-h-[32rem] overflow-auto whitespace-pre-wrap break-all rounded-lg bg-zinc-950 p-4 font-mono text-xs text-zinc-200">{% for l in page.object_list %}{{ l.timestamp|date:"H:i:s" }} [{{ l.level }}] {{ l.message }}
+{% empty %}No matching lines.{% endfor %}</pre>
+  <div class="flex gap-2">
+    {% if page.has_previous %}<a class="btn-secondary px-3 py-1.5" href="?page={{ page.previous_page_number }}&q={{ q|urlencode }}&level={{ level }}">Previous</a>{% endif %}
+    {% if page.has_next %}<a class="btn-secondary px-3 py-1.5" href="?page={{ page.next_page_number }}&q={{ q|urlencode }}&level={{ level }}">Next</a>{% endif %}
+  </div>
+</div>

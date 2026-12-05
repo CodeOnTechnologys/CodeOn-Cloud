@@ -76,6 +76,7 @@ class AgentRuntime:
         *,
         clock: Callable[[], float] = time.monotonic,
         rng: random.Random | None = None,
+        runner: Any = None,
     ) -> None:
         self.config = config
         self.client = client
@@ -85,6 +86,7 @@ class AgentRuntime:
         self.detector = detector
         self.dispatcher = dispatcher
         self.log_buffer = log_buffer
+        self.runner = runner  # DeploymentRunner: long jobs run off this loop
         self.clock = clock
         self.stop_event = threading.Event()
         self.backoff = Backoff(config.base_backoff, config.max_backoff, rng=rng)
@@ -104,6 +106,7 @@ class AgentRuntime:
             _Task("jobs", lambda: self.intervals["job_poll_interval"], self._jobs),
             _Task("logs", lambda: float(config.log_ship_interval), self._ship_logs),
             _Task("key_rotation", lambda: 6 * 3600.0, self._maybe_rotate_key),
+            _Task("resend_results", lambda: 30.0, self._resend_results),
         ]
 
     # ------------------------------------------------------------ control
@@ -121,6 +124,7 @@ class AgentRuntime:
             "consecutive_network_failures": self.consecutive_failures,
             "last_error": self.last_error,
             "network_backoff_active": self.clock() < self.blocked_until,
+            "deployments_running": self.runner.busy_apps if self.runner is not None else [],
         }
 
     # -------------------------------------------------------------- loop
@@ -167,6 +171,11 @@ class AgentRuntime:
             except Exception:  # noqa: BLE001
                 pass
         self.dispatcher.shutdown()
+        if self.runner is not None:
+            if self.runner.busy_apps:
+                logger.warning("stopping while jobs run for %s; the Control Plane will mark them failed "
+                               "and the previous releases keep serving", ", ".join(self.runner.busy_apps))
+            self.runner.shutdown(wait=False)
         logger.info("agent stopped exit_code=%s", self.exit_code)
 
     # ------------------------------------------------------ network guard
@@ -251,9 +260,22 @@ class AgentRuntime:
                     self.dispatcher.processed.add(rejected.job_id, failure)
                     self._network("job_result", lambda jid=rejected.job_id: self.client.submit_result(jid, failure))
                 continue
+            if self.runner is not None and envelope.job_type in self.runner.job_types:
+                previous = self.dispatcher.processed.get(envelope.job_id)
+                if previous is not None:
+                    # Already executed (e.g. result lost): re-report, never re-run.
+                    self.dispatcher.processed.add(envelope.job_id, {**previous, "unsent": True})
+                    self.runner.report(envelope.job_id)
+                else:
+                    self.runner.submit(envelope, payload)
+                continue
             outcome, _duplicate = self.dispatcher.execute(envelope, payload)
             body = outcome.model_dump(exclude_none=True)
             self._network("job_result", lambda jid=envelope.job_id: self.client.submit_result(jid, body))
+
+    def _resend_results(self) -> None:
+        if self.runner is not None and self.clock() >= self.blocked_until:
+            self.runner.resend_unsent()
 
     def _ship_logs(self) -> None:
         if self.log_buffer is None or not len(self.log_buffer):
