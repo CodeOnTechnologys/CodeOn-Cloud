@@ -1,0 +1,55 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { @apply antialiased; }
+  body { @apply bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100; }
+  [x-cloak] { display: none !important; }
+}
+
+@layer components {
+  .card { @apply rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900; }
+  .card-header { @apply flex items-center justify-between gap-3 border-b border-zinc-200 px-5 py-3.5 dark:border-zinc-800; }
+  .card-title { @apply text-sm font-semibold text-zinc-900 dark:text-zinc-100; }
+  .card-body { @apply p-5; }
+
+  .input { @apply block w-full rounded-lg border-zinc-300 bg-white text-sm text-zinc-900 shadow-sm placeholder:text-zinc-400
+           focus:border-brand-500 focus:ring-brand-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100; }
+  .label { @apply mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300; }
+  .field-error { @apply mt-1.5 text-sm text-red-600 dark:text-red-400; }
+  .help { @apply mt-1.5 text-xs text-zinc-500 dark:text-zinc-400; }
+
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition
+         focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2
+         disabled:cursor-not-allowed disabled:opacity-50 dark:focus-visible:ring-offset-zinc-950; }
+  .btn-primary { @apply btn bg-zinc-900 text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200; }
+  .btn-secondary { @apply btn border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50
+                   dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800; }
+  .btn-danger { @apply btn bg-red-600 text-white hover:bg-red-500; }
+  .btn-ghost { @apply btn text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800; }
+
+  .badge { @apply inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset; }
+  .badge-neutral { @apply badge bg-zinc-100 text-zinc-700 ring-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-700; }
+  .badge-success { @apply badge bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:ring-emerald-900; }
+  .badge-warning { @apply badge bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-950 dark:text-amber-300 dark:ring-amber-900; }
+  .badge-danger { @apply badge bg-red-50 text-red-700 ring-red-200 dark:bg-red-950 dark:text-red-300 dark:ring-red-900; }
+  .badge-info { @apply badge bg-brand-50 text-brand-700 ring-brand-200 dark:bg-brand-900/40 dark:text-brand-200 dark:ring-brand-800; }
+  .dot { @apply inline-block h-1.5 w-1.5 rounded-full bg-current; }
+
+  .nav-link { @apply flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-zinc-600 transition
+              hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/70 dark:hover:text-zinc-100; }
+  .nav-link-active { @apply bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-white; }
+
+  .table { @apply min-w-full divide-y divide-zinc-200 text-sm dark:divide-zinc-800; }
+  .table th { @apply px-4 py-2.5 text-left text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400; }
+  .table td { @apply whitespace-nowrap px-4 py-3 text-zinc-700 dark:text-zinc-300; }
+  .table tbody tr { @apply hover:bg-zinc-50 dark:hover:bg-zinc-800/40; }
+
+  .empty-state { @apply flex flex-col items-center justify-center gap-2 px-6 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400; }
+  .meter { @apply h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800; }
+  .meter-bar { @apply h-full rounded-full bg-brand-500 transition-all; }
+
+  .htmx-request .htmx-indicator, .htmx-request.htmx-indicator { @apply opacity-100; }
+  .htmx-indicator { @apply opacity-0 transition-opacity; }
+}

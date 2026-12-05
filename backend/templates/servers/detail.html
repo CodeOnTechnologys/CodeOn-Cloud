@@ -1,0 +1,123 @@
+{% extends "servers/_detail_base.html" %}
+{% load codeon %}
+{% block tab_content %}
+<div class="grid gap-6 lg:grid-cols-3">
+  <div class="space-y-6 lg:col-span-2">
+    <section class="card">
+      <div class="card-header"><h3 class="card-title">Current usage</h3>
+        {% if latest_metric %}<span class="text-xs text-zinc-500 dark:text-zinc-400">sampled {{ latest_metric.timestamp|timesince }} ago</span>{% endif %}
+      </div>
+      {% if latest_metric and server.effective_status == "online" %}
+      {% with m=latest_metric %}
+      <div class="card-body grid gap-5 sm:grid-cols-3">
+        <div>
+          <div class="flex justify-between text-xs"><span class="text-zinc-500 dark:text-zinc-400">CPU{% if server.cpu_count %} · {{ server.cpu_count }} cores{% endif %}</span><span class="font-medium tabular-nums">{{ m.cpu_percent|pct }}</span></div>
+          <div class="meter mt-1.5"><div class="meter-bar" style="width: {{ m.cpu_percent|clamp_pct }}%"></div></div>
+          {% if m.load_1 is not None %}<p class="help">Load {{ m.load_1|floatformat:2 }} / {{ m.load_5|floatformat:2 }} / {{ m.load_15|floatformat:2 }}</p>{% endif %}
+        </div>
+        <div>
+          <div class="flex justify-between text-xs"><span class="text-zinc-500 dark:text-zinc-400">Memory</span><span class="font-medium tabular-nums">{{ m.memory_percent|pct }}</span></div>
+          <div class="meter mt-1.5"><div class="meter-bar bg-emerald-500" style="width: {{ m.memory_percent|clamp_pct }}%"></div></div>
+          <p class="help">{{ m.memory_used_bytes|filesizeformat }} used · {{ m.memory_available_bytes|filesizeformat }} available</p>
+        </div>
+        <div>
+          <div class="flex justify-between text-xs"><span class="text-zinc-500 dark:text-zinc-400">Disk</span><span class="font-medium tabular-nums">{{ m.disk_percent|pct }}</span></div>
+          <div class="meter mt-1.5"><div class="meter-bar bg-amber-500" style="width: {{ m.disk_percent|clamp_pct }}%"></div></div>
+          <p class="help">{{ m.disk_used_bytes|filesizeformat }} used · {{ m.disk_free_bytes|filesizeformat }} free</p>
+        </div>
+        <div class="sm:col-span-3 flex flex-wrap gap-x-6 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400">
+          <span><i data-lucide="arrow-up" class="inline h-3 w-3"></i> {{ m.net_sent_bytes_per_sec|floatformat:0|filesizeformat }}/s sent</span>
+          <span><i data-lucide="arrow-down" class="inline h-3 w-3"></i> {{ m.net_recv_bytes_per_sec|floatformat:0|filesizeformat }}/s received</span>
+          {% if m.process_count %}<span>{{ m.process_count }} processes</span>{% endif %}
+        </div>
+      </div>
+      {% endwith %}
+      {% else %}
+      <div class="empty-state"><i data-lucide="activity" class="h-6 w-6"></i>{% if agent %}No current metrics: the agent is not reporting.{% else %}Enroll an agent to see live usage.{% endif %}</div>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-header"><h3 class="card-title">System</h3></div>
+      {% if server.os_name %}
+      <dl class="card-body grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+        <div><dt class="text-xs text-zinc-500 dark:text-zinc-400">Operating system</dt><dd>{{ server.os_name }} {{ server.os_version }}</dd></div>
+        <div><dt class="text-xs text-zinc-500 dark:text-zinc-400">Kernel</dt><dd class="font-mono text-xs">{{ server.kernel_version|default:"—" }}</dd></div>
+        <div><dt class="text-xs text-zinc-500 dark:text-zinc-400">Architecture</dt><dd>{{ server.architecture|default:"—" }}</dd></div>
+        <div><dt class="text-xs text-zinc-500 dark:text-zinc-400">Hostname (reported)</dt><dd class="font-mono text-xs">{{ server.reported_hostname|default:"—" }}</dd></div>
+        <div><dt class="text-xs text-zinc-500 dark:text-zinc-400">Memory / Disk</dt><dd>{{ server.memory_total_bytes|filesizeformat }} / {{ server.disk_total_bytes|filesizeformat }}</dd></div>
+        <div><dt class="text-xs text-zinc-500 dark:text-zinc-400">Uptime</dt><dd>{% if server.boot_time %}{{ server.boot_time|timesince }} (booted {{ server.boot_time|date:"M j, H:i" }}){% else %}—{% endif %}</dd></div>
+        <div><dt class="text-xs text-zinc-500 dark:text-zinc-400">Python</dt><dd>{{ server.python_version|default:"—" }}</dd></div>
+        <div><dt class="text-xs text-zinc-500 dark:text-zinc-400">Configured hostname</dt><dd>{{ server.hostname|default:"—" }}</dd></div>
+      </dl>
+      {% if server.network_interfaces %}
+      <div class="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800">
+        <p class="mb-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">Network interfaces</p>
+        <ul class="space-y-1 text-xs">
+          {% for i in server.network_interfaces %}<li><span class="font-mono">{{ i.name }}</span> {% if not i.is_up %}<span class="badge-neutral">down</span>{% endif %} <span class="text-zinc-500 dark:text-zinc-400">{{ i.addresses|join:", " }}{% if i.speed_mbps %} · {{ i.speed_mbps }} Mb/s{% endif %}</span></li>{% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+      {% else %}
+      <div class="empty-state">System details appear after the first verified heartbeat.</div>
+      {% endif %}
+    </section>
+
+    {% if server.notes %}
+    <section class="card"><div class="card-header"><h3 class="card-title">Notes</h3></div><div class="card-body whitespace-pre-line text-sm">{{ server.notes }}</div></section>
+    {% endif %}
+  </div>
+
+  <div class="space-y-6">
+    <section class="card">
+      <div class="card-header"><h3 class="card-title">Agent</h3></div>
+      {% if agent %}
+      <dl class="card-body space-y-3 text-sm">
+        <div><dt class="text-xs text-zinc-500 dark:text-zinc-400">Agent ID</dt><dd class="break-all font-mono text-xs">{{ agent.pk }}</dd></div>
+        <div><dt class="text-xs text-zinc-500 dark:text-zinc-400">Version</dt><dd>{{ agent.version|default:"—" }}</dd></div>
+        <div><dt class="text-xs text-zinc-500 dark:text-zinc-400">Key fingerprint (SHA-256)</dt><dd class="font-mono text-xs">{{ agent.key_fingerprint|slice:":16" }}…</dd></div>
+        <div><dt class="text-xs text-zinc-500 dark:text-zinc-400">Enrolled</dt><dd>{{ agent.enrolled_at|date:"Y-m-d H:i" }} from {{ agent.enrolled_from_ip|default:"unknown" }}</dd></div>
+        <div><dt class="text-xs text-zinc-500 dark:text-zinc-400">Last request</dt><dd>{% if agent.last_seen_at %}{{ agent.last_seen_at|timesince }} ago from {{ agent.last_seen_ip|default:"unknown" }}{% else %}—{% endif %}</dd></div>
+        <div><dt class="text-xs text-zinc-500 dark:text-zinc-400">Key rotated</dt><dd>{% if agent.key_rotated_at %}{{ agent.key_rotated_at|timesince }} ago{% else %}never{% endif %}</dd></div>
+        {% if agent.reported_state %}<div><dt class="text-xs text-zinc-500 dark:text-zinc-400">Reported state</dt><dd>{{ agent.reported_state }}{% if agent.reported_state_message %} — {{ agent.reported_state_message }}{% endif %}</dd></div>{% endif %}
+      </dl>
+      <form method="post" action="{% url 'servers:revoke' server.pk %}" class="space-y-2 border-t border-zinc-200 p-5 dark:border-zinc-800">
+        {% csrf_token %}
+        <p class="text-xs text-zinc-500 dark:text-zinc-400">Revoking immediately rejects all requests from this agent and cancels its pending jobs. Type <span class="font-mono font-medium text-zinc-700 dark:text-zinc-300">{{ server.name }}</span> to confirm.</p>
+        <input name="confirm_name" class="input" autocomplete="off" aria-label="Server name confirmation" required>
+        <input name="reason" class="input" placeholder="Reason (optional)" maxlength="200" aria-label="Reason">
+        <button type="submit" class="btn-danger w-full"><i data-lucide="shield-off" class="h-4 w-4"></i> Revoke agent</button>
+      </form>
+      {% else %}
+      <div class="card-body space-y-3 text-sm">
+        <p class="text-zinc-500 dark:text-zinc-400">No agent enrolled.</p>
+        <a href="{% url 'servers:enrollment' server.pk %}" class="btn-primary w-full"><i data-lucide="key-round" class="h-4 w-4"></i> Enroll agent</a>
+      </div>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-header"><h3 class="card-title">Deployment capabilities</h3></div>
+      <ul class="card-body space-y-2 text-sm">
+        <li class="flex justify-between"><span>Native (systemd)</span>{% if server.last_heartbeat_at %}<span class="badge-success">available</span>{% else %}<span class="badge-neutral">unknown</span>{% endif %}</li>
+        <li class="flex justify-between"><span>Docker</span>{% if server.docker_available %}<span class="badge-success">{{ server.docker_version|default:"available" }}</span>{% else %}<span class="badge-neutral">not detected</span>{% endif %}</li>
+        <li class="flex justify-between"><span>Podman</span>{% if server.podman_available %}<span class="badge-success">{{ server.podman_version|default:"available" }}</span>{% else %}<span class="badge-neutral">not detected</span>{% endif %}</li>
+      </ul>
+      {% if server.runtimes %}
+      <div class="border-t border-zinc-200 px-5 py-3 dark:border-zinc-800">
+        <p class="mb-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">Detected runtimes</p>
+        <div class="flex flex-wrap gap-1">{% for name, version in server.runtimes.items %}<span class="badge-neutral">{{ name }} {{ version }}</span>{% endfor %}</div>
+      </div>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-header"><h3 class="card-title">Usage</h3></div>
+      <ul class="card-body space-y-1 text-sm">
+        <li>{{ project_count }} project{{ project_count|pluralize }}</li>
+        <li>{{ active_deployments }} active deployment{{ active_deployments|pluralize }}</li>
+      </ul>
+    </section>
+  </div>
+</div>
+{% endblock %}

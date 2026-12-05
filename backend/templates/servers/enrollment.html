@@ -1,0 +1,73 @@
+{% extends "servers/_detail_base.html" %}
+{% block tab_content %}
+<div class="grid gap-6 lg:grid-cols-3">
+  <div class="space-y-6 lg:col-span-2">
+    {% if issued %}
+    <section class="card border-emerald-300 dark:border-emerald-800" x-data="copyable">
+      <div class="card-header"><h3 class="card-title">Enrollment token</h3><span class="badge-warning">shown once</span></div>
+      <div class="card-body space-y-4">
+        <p class="text-sm">This token is valid until <strong>{{ issued.enrollment.expires_at|date:"H:i" }} UTC</strong> and works only once. It is not stored and cannot be shown again — generate a new one if you lose it.</p>
+        <div class="flex items-stretch gap-2">
+          <code x-ref="value" class="flex-1 select-all break-all rounded-lg bg-zinc-100 px-3 py-2 font-mono text-sm dark:bg-zinc-800">{{ issued.token }}</code>
+          <button type="button" class="btn-secondary" @click="copy" :aria-label="label"><i data-lucide="copy" class="h-4 w-4"></i><span x-text="label"></span></button>
+        </div>
+      </div>
+    </section>
+    {% endif %}
+
+    <section class="card">
+      <div class="card-header"><h3 class="card-title">Install the agent on {{ server.name }}</h3></div>
+      <div class="card-body space-y-4 text-sm">
+        <ol class="list-decimal space-y-4 pl-5">
+          <li>Copy the CodeOn repository (or a release archive) to the VPS and verify its checksum. Requires Ubuntu 24.04+ or Debian 13+ (Python 3.12+).</li>
+          <li>Run the installer as root. It creates a dedicated <code class="font-mono">codeon-agent</code> user, a virtual environment and a hardened systemd service:
+            <pre class="mt-2 overflow-x-auto rounded-lg bg-zinc-950 p-3 font-mono text-xs text-zinc-100">sudo ./installer/agent-install.sh \
+    --control-plane-url {{ control_plane_url }} \
+    --source ./worker-agent</pre>
+          </li>
+          <li>Paste the enrollment token when prompted. Input is hidden and the token is never passed as a command-line argument or written to disk.</li>
+          <li>The installer waits for the first verified heartbeat. This page will then show the server as <span class="badge-success">Online</span>.</li>
+        </ol>
+        <p class="help">The agent only makes outbound HTTPS requests to {{ control_plane_url }}. No inbound ports are opened on the VPS.</p>
+        {% if not control_plane_url|slice:":8" == "https://" %}
+        <p class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">This Control Plane URL is not HTTPS. Agents refuse plain HTTP except for localhost development. Set <code>CODEON_PUBLIC_URL</code> to your HTTPS address.</p>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+
+  <div class="space-y-6">
+    <section class="card">
+      <div class="card-header"><h3 class="card-title">Generate token</h3></div>
+      <form method="post" class="card-body space-y-4">
+        {% csrf_token %}
+        <div>
+          <label class="label" for="{{ form.ttl_minutes.id_for_label }}">{{ form.ttl_minutes.label }}</label>
+          {{ form.ttl_minutes }}
+        </div>
+        <p class="help">Generating a new token invalidates any unused token for this server.{% if agent %} Enrolling replaces (revokes) the current agent.{% endif %}</p>
+        <button type="submit" class="btn-primary w-full"><i data-lucide="key-round" class="h-4 w-4"></i> Generate enrollment token</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="card-header"><h3 class="card-title">Token history</h3></div>
+      {% if enrollments %}
+      <ul class="divide-y divide-zinc-100 text-sm dark:divide-zinc-800">
+        {% for e in enrollments %}
+        <li class="flex items-center justify-between gap-2 px-5 py-2.5">
+          <div>
+            <span class="font-mono text-xs">…{{ e.token_hint }}</span>
+            <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ e.created_at|date:"M j, H:i" }}{% if e.created_by %} by {{ e.created_by }}{% endif %}</div>
+          </div>
+          {% if e.used_at %}<span class="badge-success">used</span>{% elif e.revoked_at %}<span class="badge-neutral">revoked</span>{% elif e.is_usable %}<span class="badge-info">active</span>{% else %}<span class="badge-neutral">expired</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="empty-state">No tokens generated yet.</div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

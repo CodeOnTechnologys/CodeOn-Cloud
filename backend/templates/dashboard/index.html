@@ -1,0 +1,118 @@
+{% extends "app_base.html" %}
+{% load codeon static %}
+{% block title %}Overview{% endblock %}
+{% block page_title %}Overview{% endblock %}
+{% block head_scripts %}<script defer src="{% static 'vendor/chart.umd.js' %}"></script>{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  {% include "dashboard/_stats.html" %}
+
+  <div class="grid gap-6 lg:grid-cols-3">
+    <section class="card lg:col-span-2" aria-labelledby="usage-title">
+      <div class="card-header">
+        <h2 id="usage-title" class="card-title">Fleet resource usage · last 24h</h2>
+        {% if stats.usage.sampled_servers %}<span class="text-xs text-zinc-500 dark:text-zinc-400">{{ stats.usage.sampled_servers }} reporting server{{ stats.usage.sampled_servers|pluralize }}</span>{% endif %}
+      </div>
+      <div class="card-body">
+        {% with u=stats.usage %}
+        <div class="mb-5 grid grid-cols-3 gap-4">
+          <div>
+            <div class="flex justify-between text-xs"><span class="text-zinc-500 dark:text-zinc-400">CPU</span><span class="font-medium tabular-nums">{{ u.cpu_percent|pct }}</span></div>
+            <div class="meter mt-1.5"><div class="meter-bar" style="width: {{ u.cpu_percent|clamp_pct }}%"></div></div>
+          </div>
+          <div>
+            <div class="flex justify-between text-xs"><span class="text-zinc-500 dark:text-zinc-400">Memory</span><span class="font-medium tabular-nums">{{ u.memory_percent|pct }}</span></div>
+            <div class="meter mt-1.5"><div class="meter-bar bg-emerald-500" style="width: {{ u.memory_percent|clamp_pct }}%"></div></div>
+          </div>
+          <div>
+            <div class="flex justify-between text-xs"><span class="text-zinc-500 dark:text-zinc-400">Disk</span><span class="font-medium tabular-nums">{{ u.disk_percent|pct }}</span></div>
+            <div class="meter mt-1.5"><div class="meter-bar bg-amber-500" style="width: {{ u.disk_percent|clamp_pct }}%"></div></div>
+          </div>
+        </div>
+        {% endwith %}
+        <div class="relative h-56">
+          <canvas data-usage-chart data-src="{% url 'dashboard:usage_history' %}" role="img" aria-label="CPU, memory and disk usage over the last 24 hours"></canvas>
+          <div data-usage-empty class="empty-state absolute inset-0 hidden">
+            <i data-lucide="activity" class="h-6 w-6"></i>
+            <p>No metrics yet. Charts appear once an enrolled agent starts reporting.</p>
+          </div>
+          <div data-usage-error class="empty-state absolute inset-0 hidden text-red-600 dark:text-red-400">
+            <i data-lucide="circle-alert" class="h-6 w-6"></i><p>Could not load metrics.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card flex flex-col" aria-labelledby="events-title">
+      <div class="card-header">
+        <h2 id="events-title" class="card-title">Recent events</h2>
+        <span data-live-status class="badge-neutral">Connecting…</span>
+      </div>
+      <ul data-live-events class="flex-1 divide-y divide-zinc-100 overflow-y-auto dark:divide-zinc-800 lg:max-h-[22rem]">
+        {% for event in recent_events %}
+          {% include "dashboard/_event_item.html" %}
+        {% empty %}
+          <li data-empty class="empty-state"><i data-lucide="inbox" class="h-6 w-6"></i>No events recorded yet.</li>
+        {% endfor %}
+      </ul>
+      <div class="border-t border-zinc-200 px-5 py-2.5 dark:border-zinc-800">
+        <a href="{% url 'audit:list' %}" class="text-xs font-medium text-brand-600 hover:underline dark:text-brand-400">View full audit log →</a>
+      </div>
+    </section>
+  </div>
+
+  <div class="grid gap-6 lg:grid-cols-3">
+    <section class="card lg:col-span-2" aria-labelledby="deploys-title">
+      <div class="card-header"><h2 id="deploys-title" class="card-title">Recent deployments</h2></div>
+      {% if recent_deployments %}
+      <div class="overflow-x-auto">
+        <table class="table">
+          <thead><tr><th>Project</th><th>Status</th><th>Commit</th><th>Server</th><th>Created</th></tr></thead>
+          <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
+          {% for d in recent_deployments %}
+            <tr>
+              <td class="font-medium text-zinc-900 dark:text-zinc-100">{{ d.project.name }} <span class="text-zinc-400">#{{ d.number }}</span></td>
+              <td><span class="badge-{{ d.status|status_tone }}"><span class="dot"></span>{{ d.get_status_display }}</span></td>
+              <td class="font-mono text-xs">{{ d.commit_sha|slice:":7"|default:"—" }} <span class="text-zinc-400">{{ d.branch }}</span></td>
+              <td>{{ d.server.name }}</td>
+              <td>{{ d.created_at|timesince }} ago</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+        <div class="empty-state"><i data-lucide="rocket" class="h-6 w-6"></i>No deployments yet.</div>
+      {% endif %}
+    </section>
+
+    <section class="card" aria-labelledby="servers-title">
+      <div class="card-header"><h2 id="servers-title" class="card-title">Servers &amp; agents</h2></div>
+      {% if servers %}
+      <ul class="divide-y divide-zinc-100 dark:divide-zinc-800">
+        {% for s in servers %}
+        <li class="flex items-center gap-3 px-5 py-3">
+          <i data-lucide="{% if s.is_control_plane %}house{% else %}server{% endif %}" class="h-4 w-4 text-zinc-400"></i>
+          <div class="min-w-0 flex-1">
+            <a href="{% url 'servers:detail' s.pk %}" class="block truncate text-sm font-medium hover:underline">{{ s.name }}</a>
+            <p class="text-xs text-zinc-500 dark:text-zinc-400">
+              {% if s.last_heartbeat_at %}Heartbeat {{ s.last_heartbeat_at|timesince }} ago{% else %}No heartbeat received{% endif %}
+            </p>
+          </div>
+          <span class="badge-{{ s.effective_status|status_tone }}"><span class="dot"></span>{{ s.get_effective_status_display }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+        <div class="empty-state"><i data-lucide="server-off" class="h-6 w-6"></i>No servers registered yet.</div>
+      {% endif %}
+      {% if stats.health %}
+      <div class="flex flex-wrap items-center gap-2 border-t border-zinc-200 px-5 py-3 dark:border-zinc-800">
+        <span class="text-xs text-zinc-500 dark:text-zinc-400">App health:</span>
+        {% for status, count in stats.health.items %}<span class="badge-{{ status|status_tone }}">{{ count }} {{ status }}</span>{% endfor %}
+      </div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

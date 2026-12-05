@@ -1,0 +1,18 @@
+{% extends "servers/_detail_base.html" %}
+{% block tab_content %}
+<div class="card">
+  <form class="card-header flex-wrap" method="get" hx-get="{% url 'servers:logs' server.pk %}" hx-target="#log-rows" hx-push-url="true"
+        hx-trigger="input changed delay:300ms from:input, change from:select">
+    <div class="relative min-w-[12rem] flex-1">
+      <i data-lucide="search" class="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-zinc-400"></i>
+      <input type="search" name="q" value="{{ q }}" placeholder="Search messages" class="input pl-9" aria-label="Search logs">
+    </div>
+    <select name="level" class="input w-auto" aria-label="Level">
+      <option value="">All levels</option>
+      {% for value, label in levels %}<option value="{{ value }}" {% if value == level %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <noscript><button type="submit" class="btn-secondary">Filter</button></noscript>
+  </form>
+  <div id="log-rows">{% include "servers/_log_rows.html" %}</div>
+</div>
+{% endblock %}

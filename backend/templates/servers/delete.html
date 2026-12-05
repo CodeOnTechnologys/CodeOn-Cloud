@@ -1,0 +1,28 @@
+{% extends "app_base.html" %}
+{% block title %}Remove {{ server.name }}{% endblock %}
+{% block page_title %}Remove server{% endblock %}
+{% block content %}
+<div class="card max-w-xl">
+  <div class="card-header"><h2 class="card-title">Remove {{ server.name }}</h2></div>
+  <div class="card-body space-y-4 text-sm">
+    {% if blocked_reason %}
+      <div class="flex gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200" role="alert">
+        <i data-lucide="octagon-alert" class="mt-0.5 h-4 w-4 shrink-0"></i><span>{{ blocked_reason }}</span>
+      </div>
+      <a href="{% url 'servers:detail' server.pk %}" class="btn-secondary">Back to server</a>
+    {% else %}
+      <p>This revokes the agent, deletes the server record and its metrics, jobs and agent logs. <strong>Nothing on the VPS itself is changed</strong> — uninstall the agent there separately.</p>
+      <form method="post" class="space-y-3" novalidate>
+        {% csrf_token %}
+        <label class="label" for="{{ form.confirm_name.id_for_label }}">Type <span class="font-mono">{{ server.name }}</span> to confirm</label>
+        {{ form.confirm_name }}
+        {% for e in form.confirm_name.errors %}<p class="field-error">{{ e }}</p>{% endfor %}
+        <div class="flex gap-2">
+          <button type="submit" class="btn-danger"><i data-lucide="trash-2" class="h-4 w-4"></i> Remove server</button>
+          <a href="{% url 'servers:detail' server.pk %}" class="btn-secondary">Cancel</a>
+        </div>
+      </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

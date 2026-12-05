@@ -1,0 +1,30 @@
+{% extends "servers/_detail_base.html" %}
+{% block tab_content %}
+<div class="grid gap-6 lg:grid-cols-3">
+  <section class="card lg:col-span-2">
+    <div class="card-header"><h3 class="card-title">Agent jobs</h3><span class="text-xs text-zinc-500 dark:text-zinc-400">refreshes every 10s</span></div>
+    <div id="job-rows" hx-get="{% url 'servers:jobs' server.pk %}?page={{ jobs.number }}" hx-trigger="every 10s" hx-swap="innerHTML">
+      {% include "servers/_job_rows.html" %}
+    </div>
+  </section>
+  <section class="card">
+    <div class="card-header"><h3 class="card-title">Run a diagnostic job</h3></div>
+    {% if agent %}
+    <form method="post" class="card-body space-y-4" novalidate>
+      {% csrf_token %}
+      {% for field in form %}
+      <div>
+        <label class="label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% for e in field.errors %}<p class="field-error">{{ e }}</p>{% endfor %}
+      </div>
+      {% endfor %}
+      <p class="help">Jobs are typed and allowlisted: the agent never runs arbitrary commands. Each job is signed by the Control Plane and expires after 10 minutes if unclaimed.</p>
+      <button type="submit" class="btn-primary w-full"><i data-lucide="play" class="h-4 w-4"></i> Queue job</button>
+    </form>
+    {% else %}
+    <div class="empty-state">Enroll an agent before running jobs.</div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

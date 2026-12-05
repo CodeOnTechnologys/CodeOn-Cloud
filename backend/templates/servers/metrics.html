@@ -1,0 +1,33 @@
+{% extends "servers/_detail_base.html" %}
+{% load static %}
+{% block head_scripts %}<script defer src="{% static 'vendor/chart.umd.js' %}"></script>{% endblock %}
+{% block tab_content %}
+<div class="mb-4 flex flex-wrap gap-1" role="group" aria-label="Time range">
+  {% for value, label in ranges %}
+  <a href="?hours={{ value }}" class="{% if value == hours %}btn-primary{% else %}btn-secondary{% endif %} px-3 py-1.5">{{ label }}</a>
+  {% endfor %}
+</div>
+<div class="grid gap-6 lg:grid-cols-2">
+  <section class="card">
+    <div class="card-header"><h3 class="card-title">CPU, memory &amp; disk (%)</h3></div>
+    <div class="card-body">
+      <div class="relative h-64">
+        <canvas data-usage-chart data-src="{% url 'servers:metrics_json' server.pk %}?hours={{ hours }}" role="img" aria-label="Resource usage chart"></canvas>
+        <div data-usage-empty class="empty-state absolute inset-0 hidden"><i data-lucide="activity" class="h-6 w-6"></i><p>No samples in this range.</p></div>
+        <div data-usage-error class="empty-state absolute inset-0 hidden text-red-600 dark:text-red-400"><p>Could not load metrics.</p></div>
+      </div>
+    </div>
+  </section>
+  <section class="card">
+    <div class="card-header"><h3 class="card-title">Network throughput (bytes/s)</h3></div>
+    <div class="card-body">
+      <div class="relative h-64">
+        <canvas data-network-chart data-src="{% url 'servers:metrics_json' server.pk %}?hours={{ hours }}" role="img" aria-label="Network throughput chart"></canvas>
+        <div data-usage-empty class="empty-state absolute inset-0 hidden"><i data-lucide="network" class="h-6 w-6"></i><p>No samples in this range.</p></div>
+        <div data-usage-error class="empty-state absolute inset-0 hidden text-red-600 dark:text-red-400"><p>Could not load metrics.</p></div>
+      </div>
+    </div>
+  </section>
+</div>
+<p class="help mt-4">Ranges up to 48 hours use raw samples; longer ranges use hourly averages. Raw samples are kept for 48 hours, hourly averages for 90 days.</p>
+{% endblock %}

@@ -1,0 +1,75 @@
+# CodeOn Cloud Worker Agent
+# Installed by installer/agent-install.sh to /etc/systemd/system/codeon-agent.service
+#
+# The agent runs as an unprivileged dedicated user, makes outbound HTTPS
+# requests only, and is confined by the sandboxing options below.
+# Local overrides belong in a drop-in (systemctl edit codeon-agent), never here.
+
+[Unit]
+Description=CodeOn Cloud Worker Agent
+Documentation=file:///opt/codeon-agent/src/README.md
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=codeon-agent
+Group=codeon-agent
+ExecStart=/opt/codeon-agent/venv/bin/codeon-agent --config /etc/codeon-agent/config.toml run
+Environment=PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+Restart=on-failure
+RestartSec=5
+# 2 = configuration error, 3 = agent revoked, 4 = not enrolled: restarting cannot help.
+RestartPreventExitStatus=2 3 4
+TimeoutStopSec=30
+# The main loop pings the watchdog every cycle; a hung agent is restarted.
+# Generous because a diagnostic job may block the loop for its timeout.
+WatchdogSec=900
+
+# --- Filesystem -------------------------------------------------------------
+StateDirectory=codeon-agent
+StateDirectoryMode=0700
+ConfigurationDirectory=codeon-agent
+ConfigurationDirectoryMode=0750
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+
+# --- Privileges -------------------------------------------------------------
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictRealtime=yes
+# MemoryDenyWriteExecute is deliberately NOT set: cffi (used by cryptography
+# and psutil on some platforms) may need writable+executable trampolines.
+
+# --- Kernel / system --------------------------------------------------------
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+# AF_NETLINK: interface enumeration; AF_UNIX: systemd notify + container CLIs.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+# Phase 3 container adapters (rootless Podman) will need user namespaces and
+# will relax this via a drop-in. Until then Podman may be reported unavailable.
+RestrictNamespaces=yes
+
+# --- Resources --------------------------------------------------------------
+MemoryMax=256M
+CPUQuota=50%
+TasksMax=64
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

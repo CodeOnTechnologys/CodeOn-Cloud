@@ -1,0 +1,35 @@
+{% if jobs.object_list %}
+<div class="overflow-x-auto">
+  <table class="table">
+    <thead><tr><th>Job</th><th>Status</th><th>Attempts</th><th>Created</th><th>Result</th><th class="sr-only">Actions</th></tr></thead>
+    <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
+    {% for j in jobs.object_list %}
+      <tr class="align-top">
+        <td>{{ j.get_job_type_display }}<div class="font-mono text-xs text-zinc-400">{{ j.pk|stringformat:"s"|slice:":8" }}</div></td>
+        <td><span class="{% if j.status == 'succeeded' %}badge-success{% elif j.status == 'failed' %}badge-danger{% elif j.status == 'pending' or j.status == 'claimed' or j.status == 'running' %}badge-info{% else %}badge-neutral{% endif %}">{{ j.get_status_display }}</span></td>
+        <td class="tabular-nums">{{ j.attempts }}/{{ j.max_attempts }}</td>
+        <td class="text-xs">{{ j.created_at|timesince }} ago{% if j.created_by %}<div class="text-zinc-400">{{ j.created_by }}</div>{% endif %}</td>
+        <td class="max-w-md whitespace-normal text-xs">
+          {% if j.error_message %}<p class="text-red-600 dark:text-red-400">{{ j.error_message|truncatechars:200 }}</p>{% endif %}
+          {% if j.result %}<details><summary class="cursor-pointer text-zinc-500 dark:text-zinc-400">View result</summary><pre class="mt-1 max-h-64 overflow-auto rounded bg-zinc-100 p-2 font-mono dark:bg-zinc-800">{{ j.result|pprint }}</pre></details>{% endif %}
+        </td>
+        <td class="text-right">
+          {% if j.status == 'pending' %}
+          <form method="post" action="{% url 'servers:job_cancel' server.pk j.pk %}">{% csrf_token %}<button type="submit" class="btn-ghost px-2 py-1">Cancel</button></form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if jobs.paginator.num_pages > 1 %}
+<div class="flex justify-end gap-2 border-t border-zinc-200 px-5 py-3 text-sm dark:border-zinc-800">
+  {% if jobs.has_previous %}<a class="btn-secondary px-3 py-1.5" href="?page={{ jobs.previous_page_number }}">Previous</a>{% endif %}
+  <span class="px-2 py-1.5 text-zinc-500 dark:text-zinc-400">Page {{ jobs.number }} of {{ jobs.paginator.num_pages }}</span>
+  {% if jobs.has_next %}<a class="btn-secondary px-3 py-1.5" href="?page={{ jobs.next_page_number }}">Next</a>{% endif %}
+</div>
+{% endif %}
+{% else %}
+<div class="empty-state"><i data-lucide="list-checks" class="h-6 w-6"></i>No jobs yet.</div>
+{% endif %}

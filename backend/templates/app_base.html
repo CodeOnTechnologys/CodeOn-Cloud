@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% load codeon %}
+{% block body %}
+<div x-data="shell" class="flex min-h-screen">
+  {# Mobile overlay #}
+  <div x-cloak x-show="sidebarOpen" @click="closeSidebar" class="fixed inset-0 z-30 bg-zinc-950/50 lg:hidden"></div>
+
+  <aside class="fixed inset-y-0 left-0 z-40 flex w-64 -translate-x-full flex-col border-r border-zinc-200 bg-white transition-transform dark:border-zinc-800 dark:bg-zinc-900 lg:translate-x-0"
+         :class="asideClass">
+    <div class="flex h-14 items-center gap-2.5 border-b border-zinc-200 px-5 dark:border-zinc-800">
+      {% include "partials/logo.html" %}
+      <span class="text-sm font-semibold tracking-tight">CodeOn Cloud</span>
+      <button type="button" class="btn-ghost ml-auto p-1.5 lg:hidden" @click="closeSidebar" aria-label="Close navigation">
+        <i data-lucide="x" class="h-4 w-4"></i>
+      </button>
+    </div>
+    <nav class="flex-1 space-y-6 overflow-y-auto px-3 py-4" aria-label="Main">
+      <div class="space-y-1">
+        <a href="{% url 'dashboard:index' %}" class="nav-link {% nav_active 'dashboard:index' %}">
+          <i data-lucide="layout-dashboard" class="h-4 w-4"></i> Overview
+        </a>
+      </div>
+      <div>
+        <p class="px-3 pb-2 text-xs font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Infrastructure</p>
+        <div class="space-y-1">
+          <a href="{% url 'servers:list' %}" class="nav-link {% nav_active 'servers:list' %}">
+            <i data-lucide="server" class="h-4 w-4"></i> Servers
+          </a>
+        </div>
+      </div>
+      <div>
+        <p class="px-3 pb-2 text-xs font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">System</p>
+        <div class="space-y-1">
+          <a href="{% url 'audit:list' %}" class="nav-link {% nav_active 'audit:list' %}">
+            <i data-lucide="scroll-text" class="h-4 w-4"></i> Audit log
+          </a>
+          <a href="{% url 'accounts:security' %}" class="nav-link {% nav_active 'accounts:security' %}">
+            <i data-lucide="shield-check" class="h-4 w-4"></i> Account security
+          </a>
+        </div>
+      </div>
+    </nav>
+    <div class="border-t border-zinc-200 p-3 text-xs text-zinc-400 dark:border-zinc-800 dark:text-zinc-500">
+      v{{ CODEON_VERSION }}
+    </div>
+  </aside>
+
+  <div class="flex min-w-0 flex-1 flex-col lg:pl-64">
+    <header class="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-zinc-200 bg-white/80 px-4 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/80 sm:px-6">
+      <button type="button" class="btn-ghost p-1.5 lg:hidden" @click="openSidebar" aria-label="Open navigation">
+        <i data-lucide="menu" class="h-5 w-5"></i>
+      </button>
+      <h1 class="truncate text-sm font-semibold">{% block page_title %}{% endblock %}</h1>
+      <div class="ml-auto flex items-center gap-1">
+        <button type="button" x-data="themeToggle" @click="toggle" class="btn-ghost p-2" :aria-label="label" :title="label">
+          <i data-lucide="sun" class="hidden h-4 w-4 dark:block"></i>
+          <i data-lucide="moon" class="h-4 w-4 dark:hidden"></i>
+        </button>
+        <div x-data="dropdown" @click.outside="close" class="relative">
+          <button type="button" @click="toggle" class="btn-ghost gap-2 px-2 py-1.5" aria-haspopup="menu">
+            <span class="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-xs font-semibold uppercase text-white dark:bg-zinc-100 dark:text-zinc-900">{{ request.user.get_username|slice:":1" }}</span>
+            <span class="hidden text-sm sm:inline">{{ request.user.get_username }}</span>
+            <i data-lucide="chevron-down" class="h-4 w-4"></i>
+          </button>
+          <div x-cloak x-show="open" role="menu" class="card absolute right-0 mt-2 w-52 p-1">
+            <a href="{% url 'accounts:security' %}" class="nav-link" role="menuitem"><i data-lucide="shield-check" class="h-4 w-4"></i> Security</a>
+            <a href="{% url 'accounts:password_change' %}" class="nav-link" role="menuitem"><i data-lucide="key-round" class="h-4 w-4"></i> Change password</a>
+            <form method="post" action="{% url 'accounts:logout' %}">
+              {% csrf_token %}
+              <button type="submit" class="nav-link w-full" role="menuitem"><i data-lucide="log-out" class="h-4 w-4"></i> Sign out</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+      {% include "partials/messages.html" %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,61 @@
+{% extends "app_base.html" %}
+{% block title %}Account security{% endblock %}
+{% block page_title %}Account security{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Password</h2>
+        <p class="text-xs text-zinc-500 dark:text-zinc-400">
+          {% if request.user.password_changed_at %}Last changed {{ request.user.password_changed_at|timesince }} ago.{% else %}Not changed since the account was created.{% endif %}
+        </p>
+      </div>
+      <a href="{% url 'accounts:password_change' %}" class="btn-secondary"><i data-lucide="key-round" class="h-4 w-4"></i> Change password</a>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Active sessions</h2>
+        <p class="text-xs text-zinc-500 dark:text-zinc-400">Sessions expire automatically. Revoke any you don't recognise.</p>
+      </div>
+      {% if tracked_sessions|length > 1 %}
+      <form method="post" action="{% url 'accounts:revoke_other_sessions' %}">
+        {% csrf_token %}
+        <button type="submit" class="btn-secondary"><i data-lucide="log-out" class="h-4 w-4"></i> Sign out other sessions</button>
+      </form>
+      {% endif %}
+    </div>
+    <div class="overflow-x-auto">
+      <table class="table">
+        <thead><tr><th>Device</th><th>IP address</th><th>Signed in</th><th>Last active</th><th class="sr-only">Actions</th></tr></thead>
+        <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
+          {% for s in tracked_sessions %}
+          <tr>
+            <td class="max-w-xs truncate" title="{{ s.user_agent }}">
+              {{ s.user_agent|default:"Unknown device"|truncatechars:60 }}
+              {% if s.session_key == current_key %}<span class="badge-info ml-2">This session</span>{% endif %}
+            </td>
+            <td class="font-mono text-xs">{{ s.ip_address|default:"—" }}</td>
+            <td>{{ s.created_at|date:"M j, H:i" }}</td>
+            <td>{{ s.last_seen_at|timesince }} ago</td>
+            <td class="text-right">
+              {% if s.session_key != current_key %}
+              <form method="post" action="{% url 'accounts:revoke_session' s.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="btn-ghost px-2 py-1 text-red-600 dark:text-red-400">Revoke</button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="5"><div class="empty-state">No tracked sessions.</div></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

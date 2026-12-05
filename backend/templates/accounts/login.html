@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block body %}
+<div class="flex min-h-screen items-center justify-center px-4 py-12">
+  <div class="w-full max-w-sm">
+    <div class="mb-8 flex flex-col items-center gap-3 text-center">
+      {% include "partials/logo.html" %}
+      <div>
+        <h1 class="text-xl font-semibold tracking-tight">Sign in to CodeOn Cloud</h1>
+        <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Administrator access only.</p>
+      </div>
+    </div>
+    <div class="card card-body">
+      {% if locked %}
+        <div class="mb-4 flex gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200" role="alert">
+          <i data-lucide="lock" class="mt-0.5 h-4 w-4 shrink-0"></i>
+          Too many failed attempts. Try again later.
+        </div>
+      {% elif form.non_field_errors %}
+        <div class="mb-4 flex gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200" role="alert">
+          <i data-lucide="circle-alert" class="mt-0.5 h-4 w-4 shrink-0"></i>
+          Invalid username or password.
+        </div>
+      {% endif %}
+      <form method="post" class="space-y-4" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <div>
+          <label class="label" for="{{ form.username.id_for_label }}">Username</label>
+          {{ form.username }}
+        </div>
+        <div>
+          <label class="label" for="{{ form.password.id_for_label }}">Password</label>
+          {{ form.password }}
+        </div>
+        <button type="submit" class="btn-primary w-full">Sign in</button>
+      </form>
+    </div>
+    <p class="mt-6 text-center text-xs text-zinc-400">There is no public registration. Accounts are created during installation.</p>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,14 @@
+# Control Plane runtime dependencies (pinned to tested minor ranges)
+Django>=5.2.8,<5.3
+djangorestframework>=3.16,<3.19
+channels>=4.2,<5
+channels-redis>=4.2,<5
+daphne>=4.1,<5
+celery>=5.5,<6
+redis>=5.2,<6
+psycopg[binary]>=3.2,<4
+pydantic>=2.10,<3
+httpx>=0.28,<1
+cryptography>=44
+django-environ>=0.12,<1
+whitenoise>=6.8,<7

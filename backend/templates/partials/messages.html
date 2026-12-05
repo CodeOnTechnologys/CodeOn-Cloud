@@ -1,0 +1,12 @@
+{% if messages %}
+<div class="mb-6 space-y-2">
+  {% for message in messages %}
+  <div x-data="flash" x-show="visible" role="status"
+       class="flex items-start gap-3 rounded-lg border px-4 py-3 text-sm {% if message.tags == 'error' %}border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200{% elif message.tags == 'warning' %}border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200{% else %}border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200{% endif %}">
+    <i data-lucide="{% if message.tags == 'error' %}circle-alert{% elif message.tags == 'warning' %}triangle-alert{% else %}circle-check{% endif %}" class="mt-0.5 h-4 w-4 shrink-0"></i>
+    <span class="flex-1">{{ message }}</span>
+    <button type="button" @click="dismiss" class="opacity-60 hover:opacity-100" aria-label="Dismiss"><i data-lucide="x" class="h-4 w-4"></i></button>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}

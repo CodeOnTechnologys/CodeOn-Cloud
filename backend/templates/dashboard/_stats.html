@@ -1,0 +1,29 @@
+{% load codeon %}
+<div id="dashboard-stats" class="grid grid-cols-2 gap-4 lg:grid-cols-4"
+     hx-get="{% url 'dashboard:stats' %}" hx-trigger="every 30s" hx-swap="outerHTML">
+  <div class="card card-body">
+    <div class="flex items-center justify-between text-sm text-zinc-500 dark:text-zinc-400">Servers <i data-lucide="server" class="h-4 w-4"></i></div>
+    <p class="mt-2 text-2xl font-semibold tabular-nums">{{ stats.servers_total }}</p>
+    <p class="mt-1 flex flex-wrap gap-x-3 text-xs text-zinc-500 dark:text-zinc-400">
+      <span class="text-emerald-600 dark:text-emerald-400">{{ stats.servers_online }} online</span>
+      <span class="{% if stats.servers_offline %}text-red-600 dark:text-red-400{% endif %}">{{ stats.servers_offline }} offline</span>
+      {% if stats.servers_pending %}<span>{{ stats.servers_pending }} pending</span>{% endif %}
+      {% if stats.servers_maintenance %}<span class="text-amber-600 dark:text-amber-400">{{ stats.servers_maintenance }} maintenance</span>{% endif %}
+    </p>
+  </div>
+  <div class="card card-body">
+    <div class="flex items-center justify-between text-sm text-zinc-500 dark:text-zinc-400">Projects <i data-lucide="folder-git-2" class="h-4 w-4"></i></div>
+    <p class="mt-2 text-2xl font-semibold tabular-nums">{{ stats.projects_total }}</p>
+    <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{{ stats.apps_running }} running (health-checked)</p>
+  </div>
+  <div class="card card-body">
+    <div class="flex items-center justify-between text-sm text-zinc-500 dark:text-zinc-400">In progress <i data-lucide="loader" class="h-4 w-4"></i></div>
+    <p class="mt-2 text-2xl font-semibold tabular-nums">{{ stats.deployments_pending }}</p>
+    <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">queued or running deployments</p>
+  </div>
+  <div class="card card-body">
+    <div class="flex items-center justify-between text-sm text-zinc-500 dark:text-zinc-400">Failed (24h) <i data-lucide="circle-x" class="h-4 w-4"></i></div>
+    <p class="mt-2 text-2xl font-semibold tabular-nums {% if stats.deployments_failed_24h %}text-red-600 dark:text-red-400{% endif %}">{{ stats.deployments_failed_24h }}</p>
+    <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">failed deployments in the last day</p>
+  </div>
+</div>

@@ -1,0 +1,38 @@
+{% extends "app_base.html" %}
+{% block title %}{% if creating %}Add server{% else %}Edit {{ server.name }}{% endif %}{% endblock %}
+{% block page_title %}{% if creating %}Add server{% else %}Edit server{% endif %}{% endblock %}
+{% block content %}
+<div class="card max-w-2xl">
+  <div class="card-header">
+    <h2 class="card-title">{% if creating %}New server{% else %}{{ server.name }}{% endif %}</h2>
+  </div>
+  <form method="post" class="card-body space-y-5" novalidate>
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="field-error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+    <div class="grid gap-5 sm:grid-cols-2">
+      {% for field in form %}{% if field.name != "notes" and field.name != "is_control_plane" %}
+      <div>
+        <label class="label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="text-red-500">*</span>{% endif %}</label>
+        {{ field }}
+        {% if field.help_text %}<p class="help">{{ field.help_text }}</p>{% endif %}
+        {% for e in field.errors %}<p class="field-error">{{ e }}</p>{% endfor %}
+      </div>
+      {% endif %}{% endfor %}
+    </div>
+    <div>
+      <label class="label" for="{{ form.notes.id_for_label }}">Notes</label>
+      {{ form.notes }}
+      {% for e in form.notes.errors %}<p class="field-error">{{ e }}</p>{% endfor %}
+    </div>
+    <label class="flex items-start gap-2 text-sm">
+      {{ form.is_control_plane }}
+      <span><span class="font-medium">This VPS also runs the CodeOn Control Plane</span><span class="help block">Marks the server hosting this dashboard (its local agent).</span></span>
+    </label>
+    <p class="help">OS, runtimes and resources are filled in automatically from the agent once it is enrolled.</p>
+    <div class="flex gap-2">
+      <button type="submit" class="btn-primary">{% if creating %}Create server{% else %}Save changes{% endif %}</button>
+      <a href="{% if creating %}{% url 'servers:list' %}{% else %}{% url 'servers:detail' server.pk %}{% endif %}" class="btn-secondary">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,45 @@
+{% load codeon %}
+{% if servers %}
+<div class="overflow-x-auto">
+  <table class="table">
+    <thead>
+      <tr><th>Server</th><th>Status</th><th>OS</th><th>Location</th><th>Agent</th><th>CPU</th><th>RAM</th><th>Disk</th><th>Heartbeat</th><th>Runtimes</th></tr>
+    </thead>
+    <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
+    {% for s in servers %}
+      <tr>
+        <td>
+          <a href="{% url 'servers:detail' s.pk %}" class="font-medium text-zinc-900 hover:underline dark:text-zinc-100">{{ s.name }}</a>
+          {% if s.is_control_plane %}<span class="badge-info ml-1">control plane</span>{% endif %}
+          <div class="font-mono text-xs text-zinc-500 dark:text-zinc-400">{{ s.ip_address|default:s.hostname|default:"—" }}</div>
+          {% if s.tags.all %}<div class="mt-1 flex gap-1">{% for t in s.tags.all %}<span class="badge-neutral">{{ t.name }}</span>{% endfor %}</div>{% endif %}
+        </td>
+        <td><span class="badge-{{ s.effective_status|status_tone }}"><span class="dot"></span>{{ s.get_effective_status_display }}</span></td>
+        <td class="text-xs">{% if s.os_name %}{{ s.os_name }} {{ s.os_version }}{% if s.architecture %}<div class="text-zinc-400">{{ s.architecture }}</div>{% endif %}{% else %}—{% endif %}</td>
+        <td>{{ s.location|default:"—" }}</td>
+        <td class="font-mono text-xs">{{ s.active_agent.version|default:"—" }}</td>
+        {% with m=s.latest_metric %}
+        <td class="tabular-nums">{% if m %}{{ m.cpu_percent|pct }}{% else %}—{% endif %}</td>
+        <td class="tabular-nums">{% if m %}{{ m.memory_percent|pct }}{% else %}—{% endif %}</td>
+        <td class="tabular-nums">{% if m %}{{ m.disk_percent|pct }}{% else %}—{% endif %}</td>
+        {% endwith %}
+        <td class="text-xs">{% if s.last_heartbeat_at %}<time datetime="{{ s.last_heartbeat_at|date:'c' }}">{{ s.last_heartbeat_at|timesince }} ago</time>{% else %}never{% endif %}</td>
+        <td>
+          <div class="flex flex-wrap gap-1">
+            {% if s.last_heartbeat_at %}<span class="badge-neutral">native</span>{% endif %}
+            {% if s.docker_available %}<span class="badge-info">docker</span>{% endif %}
+            {% if s.podman_available %}<span class="badge-info">podman</span>{% endif %}
+            {% if not s.last_heartbeat_at %}<span class="text-xs text-zinc-400">unknown</span>{% endif %}
+          </div>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty-state">
+  <i data-lucide="server-off" class="h-6 w-6"></i>
+  {% if q or status or tag %}No servers match these filters.{% else %}No servers yet. Add one, then enroll its agent.{% endif %}
+</div>
+{% endif %}

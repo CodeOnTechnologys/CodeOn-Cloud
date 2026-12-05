@@ -1,0 +1,30 @@
+{% load codeon %}
+{% if page.object_list %}
+<div class="overflow-x-auto">
+  <table class="table">
+    <thead><tr><th>Time</th><th>Action</th><th>Severity</th><th>Actor</th><th>Target</th><th>IP</th></tr></thead>
+    <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
+    {% for e in page.object_list %}
+      <tr>
+        <td class="text-xs"><time datetime="{{ e.created_at|date:'c' }}">{{ e.created_at|date:"Y-m-d H:i:s" }}</time></td>
+        <td class="font-mono text-xs">{{ e.action }}</td>
+        <td><span class="badge-{{ e.severity|status_tone }}">{{ e.get_severity_display }}</span></td>
+        <td>{{ e.actor_label|default:e.get_actor_type_display }}</td>
+        <td class="max-w-xs truncate">{{ e.target_repr|default:"—" }}</td>
+        <td class="font-mono text-xs">{{ e.ip_address|default:"—" }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<div class="flex items-center justify-between border-t border-zinc-200 px-5 py-3 text-sm dark:border-zinc-800">
+  <span class="text-zinc-500 dark:text-zinc-400">{{ page.paginator.count }} event{{ page.paginator.count|pluralize }}</span>
+  <div class="flex gap-2">
+    {% if page.has_previous %}<a class="btn-secondary px-3 py-1.5" href="?page={{ page.previous_page_number }}&q={{ q|urlencode }}&severity={{ severity }}&actor_type={{ actor_type }}">Previous</a>{% endif %}
+    <span class="px-2 py-1.5 text-zinc-500 dark:text-zinc-400">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a class="btn-secondary px-3 py-1.5" href="?page={{ page.next_page_number }}&q={{ q|urlencode }}&severity={{ severity }}&actor_type={{ actor_type }}">Next</a>{% endif %}
+  </div>
+</div>
+{% else %}
+<div class="empty-state"><i data-lucide="search-x" class="h-6 w-6"></i>{% if q or severity or actor_type %}No events match these filters.{% else %}No events recorded yet.{% endif %}</div>
+{% endif %}

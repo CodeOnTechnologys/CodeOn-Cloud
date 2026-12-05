@@ -1,0 +1,8 @@
+{% load codeon %}
+<li class="flex items-start gap-3 px-5 py-3">
+  <span class="badge-{{ event.severity|status_tone }} mt-0.5 shrink-0"><span class="dot"></span></span>
+  <div class="min-w-0 flex-1">
+    <p class="truncate text-sm"><span class="font-mono text-xs">{{ event.action }}</span>{% if event.target_repr %} · {{ event.target_repr }}{% endif %}</p>
+    <p class="text-xs text-zinc-500 dark:text-zinc-400">{{ event.actor_label|default:event.get_actor_type_display }} · <time datetime="{{ event.created_at|date:'c' }}">{{ event.created_at|timesince }} ago</time></p>
+  </div>
+</li>
